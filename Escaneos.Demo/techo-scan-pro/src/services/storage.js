@@ -1,0 +1,182 @@
+// Servicio de almacenamiento en LocalStorage para TechoScan Pro
+
+const STORAGE_KEYS = {
+  PROYECTOS: 'techoscan_proyectos',
+  CONFIGURACION: 'techoscan_config',
+  DARK_MODE: 'techoscan_darkMode'
+};
+
+// Proyectos/Escaneos
+export const getProyectos = () => {
+  try {
+    const data = localStorage.getItem(STORAGE_KEYS.PROYECTOS);
+    return data ? JSON.parse(data) : [];
+  } catch (error) {
+    console.error('Error al leer proyectos:', error);
+    return [];
+  }
+};
+
+export const saveProyectos = (proyectos) => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.PROYECTOS, JSON.stringify(proyectos));
+    return true;
+  } catch (error) {
+    console.error('Error al guardar proyectos:', error);
+    return false;
+  }
+};
+
+export const addProyecto = (proyecto) => {
+  const proyectos = getProyectos();
+  const nuevoProyecto = {
+    ...proyecto,
+    id: Date.now().toString(),
+    fechaCreacion: new Date().toISOString(),
+    estado: 'pendiente'
+  };
+  proyectos.unshift(nuevoProyecto);
+  saveProyectos(proyectos);
+  return nuevoProyecto;
+};
+
+export const updateProyecto = (id, datos) => {
+  const proyectos = getProyectos();
+  const index = proyectos.findIndex(p => p.id === id);
+  if (index !== -1) {
+    proyectos[index] = { ...proyectos[index], ...datos, fechaActualizacion: new Date().toISOString() };
+    saveProyectos(proyectos);
+    return proyectos[index];
+  }
+  return null;
+};
+
+export const deleteProyecto = (id) => {
+  const proyectos = getProyectos();
+  const filtrados = proyectos.filter(p => p.id !== id);
+  saveProyectos(filtrados);
+  return true;
+};
+
+export const getProyectoById = (id) => {
+  const proyectos = getProyectos();
+  return proyectos.find(p => p.id === id) || null;
+};
+
+// Configuración
+export const getConfiguracion = () => {
+  try {
+    const data = localStorage.getItem(STORAGE_KEYS.CONFIGURACION);
+    return data ? JSON.parse(data) : {
+      empresa: {
+        nombre: 'TechoScan Pro',
+        direccion: 'Av. Principal #123, Ciudad',
+        telefono: '+1 234 567 890',
+        email: 'contacto@techoscanpro.com',
+        logo: null
+      },
+      precios: {
+        manoDeObra: 150, // por m²
+        margen: 20, // porcentaje
+        iva: 16 // porcentaje
+      },
+      notificaciones: {
+        email: true,
+        push: false
+      }
+    };
+  } catch (error) {
+    console.error('Error al leer configuración:', error);
+    return null;
+  }
+};
+
+export const saveConfiguracion = (config) => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.CONFIGURACION, JSON.stringify(config));
+    return true;
+  } catch (error) {
+    console.error('Error al guardar configuración:', error);
+    return false;
+  }
+};
+
+// Dark Mode
+export const getDarkMode = () => {
+  try {
+    const data = localStorage.getItem(STORAGE_KEYS.DARK_MODE);
+    return data === 'true';
+  } catch (error) {
+    return false;
+  }
+};
+
+export const saveDarkMode = (isDark) => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.DARK_MODE, String(isDark));
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+// Estadísticas rápidas
+export const getEstadisticas = () => {
+  const proyectos = getProyectos();
+  
+  const totalProyectos = proyectos.length;
+  const proyectosPendientes = proyectos.filter(p => p.estado === 'pendiente').length;
+  const proyectosCompletados = proyectos.filter(p => p.estado === 'completado').length;
+  const proyectosEnProceso = proyectos.filter(p => p.estado === 'en_proceso').length;
+  
+  const superficieTotal = proyectos.reduce((acc, p) => acc + (p.superficie || 0), 0);
+  const presupuestoTotal = proyectos.reduce((acc, p) => acc + (p.presupuesto?.total || 0), 0);
+  
+  return {
+    totalProyectos,
+    proyectosPendientes,
+    proyectosCompletados,
+    proyectosEnProceso,
+    superficieTotal,
+    presupuestoTotal
+  };
+};
+
+// Exportar todo como CSV
+export const exportProyectosCSV = () => {
+  const proyectos = getProyectos();
+  
+  if (proyectos.length === 0) {
+    return null;
+  }
+  
+  const headers = [
+    'ID',
+    'Cliente',
+    'Dirección',
+    'Tipo de Techo',
+    'Superficie (m²)',
+    'Estado',
+    'Trabajos',
+    'Presupuesto Total',
+    'Fecha Creación'
+  ];
+  
+  const rows = proyectos.map(p => [
+    p.id,
+    p.cliente?.nombre || '',
+    p.ubicacion?.direccion || '',
+    p.techo?.tipo || '',
+    p.superficie || 0,
+    p.estado,
+    (p.trabajos || []).map(t => t.nombre).join('; '),
+    p.presupuesto?.total || 0,
+    p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-ES') : ''
+  ]);
+  
+  const csvContent = [headers, ...rows]
+    .map(row => row.map(cell => `"${cell}"`).join(','))
+    .join('\n');
+  
+  return csvContent;
+};
