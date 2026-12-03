@@ -66,12 +66,21 @@ export const getProyectoById = (id) => {
 
 // Configuración
 export const configuracionPorDefecto = () => ({
+  // Datos reales de AquaTech (docs/aquatech/01-contexto-negocio.md). La dirección no se muestra.
   empresa: {
-    nombre: 'TechoScan Pro',
-    direccion: 'Av. Principal #123, Ciudad',
-    telefono: '+1 234 567 890',
-    email: 'contacto@techoscanpro.com',
-    logo: null
+    nombre: 'AquaTech Solutions',
+    responsable: 'Martín Emiliano Nieto',
+    direccion: '',
+    telefono: '351 613-4658',
+    email: 'aquatech.cba@gmail.com',
+    web: 'aquatechsolutions.com.ar',
+    instagram: '@aqua.tech.solutions',
+    logo: '/logo-negro.png'
+  },
+  // Lo define el contador: sin valores por defecto. Sin porcentaje, no se suma IVA.
+  fiscal: {
+    condicion: '',
+    ivaPorcentaje: null
   },
   precios: {
     sistemas: preciosIniciales() // pesos por m², editables; null = sin precio
@@ -91,6 +100,8 @@ export const combinarConfiguracion = (guardada) => {
     resultado[seccion] = { ...base[seccion], ...(guardada[seccion] || {}) };
   }
   resultado.precios.sistemas = { ...base.precios.sistemas, ...(guardada.precios?.sistemas || {}) };
+  // Datos de ejemplo de la demo anterior: se reemplazan por los de AquaTech
+  if (guardada.empresa?.nombre === 'TechoScan Pro') resultado.empresa = base.empresa;
   // Restos de la versión anterior que ya no se usan (mano de obra aparte, margen de ganancia, IVA 16%)
   delete resultado.precios.manoDeObra;
   delete resultado.precios.margen;

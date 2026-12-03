@@ -146,10 +146,26 @@ const Roof2D = ({ largo, ancho, trabajos }) => {
   );
 };
 
+/** Imagen de /public como data URL para jsPDF (null si no hay o no carga) */
+const cargarImagen = async (ruta) => {
+  if (!ruta) return null;
+  try {
+    const blob = await (await fetch(ruta)).blob();
+    return await new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(lector.result);
+      lector.onerror = reject;
+      lector.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+};
+
 const DetalleProyecto = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { obtenerProyecto, actualizarProyecto, showToast } = useApp();
+  const { obtenerProyecto, actualizarProyecto, showToast, configuracion } = useApp();
   
   const [proyecto, setProyecto] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -182,14 +198,20 @@ const DetalleProyecto = () => {
       const { default: jsPDF } = await import('jspdf');
       const doc = new jsPDF();
       
-      // Header
-      doc.setFillColor(37, 99, 235);
-      doc.rect(0, 0, 210, 40, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(24);
-      doc.text('TechoScan Pro', 20, 25);
-      doc.setFontSize(12);
-      doc.text('Presupuesto de Impermeabilización', 20, 35);
+      // Encabezado: logo y datos de la empresa (Configuración)
+      const empresa = configuracion?.empresa || {};
+      const logo = await cargarImagen(empresa.logo);
+      if (logo) doc.addImage(logo, 'PNG', 20, 10, 46, 17.8);
+      else { doc.setFontSize(20); doc.text(empresa.nombre || '', 20, 24); }
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(16);
+      doc.text('Presupuesto de trabajo', 190, 18, { align: 'right' });
+      doc.setFontSize(9);
+      doc.setTextColor(90, 90, 90);
+      const contacto = [empresa.telefono && `WhatsApp ${empresa.telefono}`, empresa.email, empresa.web].filter(Boolean).join(' · ');
+      doc.text(contacto, 190, 25, { align: 'right' });
+      doc.setDrawColor(11, 11, 12);
+      doc.line(20, 33, 190, 33);
       
       // Info del cliente
       doc.setTextColor(0, 0, 0);
@@ -242,7 +264,7 @@ const DetalleProyecto = () => {
       }
       doc.text('Materiales no incluidos.', 25, yPos + 42);
       doc.setFontSize(14);
-      doc.setTextColor(37, 99, 235);
+      doc.setTextColor(0, 0, 0);
       doc.text(`TOTAL: ${formatearMoneda(proyecto.presupuesto?.total)}`, 120, yPos + 42);
       
       // Footer

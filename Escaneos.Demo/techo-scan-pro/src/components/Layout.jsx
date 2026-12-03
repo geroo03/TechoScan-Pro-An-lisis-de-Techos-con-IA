@@ -88,15 +88,10 @@ const Layout = ({ children }) => {
         <div className="flex flex-col h-full">
           {/* Logo */}
           <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-200 dark:border-slate-700">
-            <div className="w-10 h-10 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl flex items-center justify-center">
-              <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L2 8v12l10 4 10-4V8L12 2zm0 2.18l7 3.5v8.64l-7 2.8-7-2.8V7.68l7-3.5z"/>
-                <path d="M12 6l-5 2.5v5l5 2 5-2v-5L12 6zm0 2l3 1.5v2.5l-3 1.2-3-1.2v-2.5l3-1.5z"/>
-              </svg>
-            </div>
             <div>
-              <h1 className="font-bold text-lg text-slate-900 dark:text-white">TechoScan</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Pro v1.0</p>
+              <img src="/logo-negro.png" alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto dark:hidden" />
+              <img src="/logo-blanco.png" alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto hidden dark:block" />
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Medidor y presupuestos</p>
             </div>
             
             {/* Close button mobile */}
@@ -147,10 +142,10 @@ const Layout = ({ children }) => {
             {/* Branding */}
             <div className="mt-4 px-4 py-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Demo para portafolio
+                Herramienta interna
               </p>
               <p className="text-xs font-medium text-primary-600 dark:text-primary-400">
-                © 2024 TechoScan Pro
+                AquaTech Solutions
               </p>
             </div>
           </div>
@@ -170,12 +165,8 @@ const Layout = ({ children }) => {
             </button>
             
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-primary-700 rounded-lg flex items-center justify-center">
-                <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2L2 8v12l10 4 10-4V8L12 2z"/>
-                </svg>
-              </div>
-              <span className="font-bold text-slate-900 dark:text-white">TechoScan Pro</span>
+              <img src="/logo-negro.png" alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto dark:hidden" />
+              <img src="/logo-blanco.png" alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto hidden dark:block" />
             </div>
             
             <button

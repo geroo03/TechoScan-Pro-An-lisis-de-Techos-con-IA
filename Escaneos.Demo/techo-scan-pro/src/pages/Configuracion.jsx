@@ -80,7 +80,7 @@ const Configuracion = () => {
             Configuración
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Personaliza tu sistema TechoScan Pro
+            Datos de la empresa, precios y respaldo
           </p>
         </div>
         
@@ -96,7 +96,22 @@ const Configuracion = () => {
             label="Nombre de la Empresa"
             value={formData.empresa.nombre}
             onChange={(e) => handleChange('empresa', 'nombre', e.target.value)}
-            placeholder="Ej: TechoScan Pro"
+            placeholder="Ej: AquaTech Solutions"
+          />
+          <Input
+            label="Responsable (firma los presupuestos)"
+            value={formData.empresa.responsable || ''}
+            onChange={(e) => handleChange('empresa', 'responsable', e.target.value)}
+          />
+          <Input
+            label="Web"
+            value={formData.empresa.web || ''}
+            onChange={(e) => handleChange('empresa', 'web', e.target.value)}
+          />
+          <Input
+            label="Instagram"
+            value={formData.empresa.instagram || ''}
+            onChange={(e) => handleChange('empresa', 'instagram', e.target.value)}
           />
           <Input
             label="Teléfono"
@@ -115,7 +130,36 @@ const Configuracion = () => {
             label="Dirección"
             value={formData.empresa.direccion}
             onChange={(e) => handleChange('empresa', 'direccion', e.target.value)}
-            placeholder="Ej: Av. Principal #123"
+            placeholder="Vacía: no se muestra"
+            helperText="AquaTech trabaja a domicilio: si queda vacía, no sale en el PDF."
+          />
+        </div>
+      </Card>
+
+      {/* Condición fiscal */}
+      <Card title="Condición fiscal" subtitle="La define el contador. Sin porcentaje de IVA, el presupuesto no suma IVA." icon={BuildingIcon}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Condición</span>
+            <select
+              value={formData.fiscal?.condicion || ''}
+              onChange={(e) => handleChange('fiscal', 'condicion', e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            >
+              <option value="">Sin definir</option>
+              <option value="monotributo">Monotributo</option>
+              <option value="responsable_inscripto">Responsable inscripto</option>
+              <option value="exento">Exento</option>
+            </select>
+          </label>
+          <Input
+            label="IVA a discriminar (%)"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={formData.fiscal?.ivaPorcentaje ?? ''}
+            onChange={(e) => handleChange('fiscal', 'ivaPorcentaje', e.target.value === '' ? null : Number(e.target.value))}
+            placeholder="Vacío: no se suma"
           />
         </div>
       </Card>
@@ -206,10 +250,9 @@ const Configuracion = () => {
             </svg>
           </div>
           <div>
-            <h3 className="font-semibold text-slate-900 dark:text-white">TechoScan Pro v1.0</h3>
+            <h3 className="font-semibold text-slate-900 dark:text-white">Medidor y presupuestos de AquaTech</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Sistema de escaneo y presupuesto para impermeabilización de techos.
-              Demo para portafolio con datos almacenados en LocalStorage.
+              Los datos se guardan solo en este navegador. Exportá un respaldo cada tanto.
             </p>
             <div className="flex gap-4 mt-3 text-sm">
               <span className="text-slate-500 dark:text-slate-400">

@@ -103,7 +103,7 @@ const Dashboard = () => {
             Dashboard
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Bienvenido a TechoScan Pro - Sistema de Impermeabilización
+            AquaTech Solutions · medidor y presupuestos
           </p>
         </div>
         
