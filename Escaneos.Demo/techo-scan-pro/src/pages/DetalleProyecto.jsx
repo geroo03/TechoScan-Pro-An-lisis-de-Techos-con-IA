@@ -201,7 +201,8 @@ const DetalleProyecto = () => {
       // Encabezado: logo y datos de la empresa (Configuración)
       const empresa = configuracion?.empresa || {};
       const logo = await cargarImagen(empresa.logo);
-      if (logo) doc.addImage(logo, 'PNG', 20, 10, 46, 17.8);
+      // 'FAST' comprime la imagen: sin eso el logo solo hace pesar el PDF ~850 KB
+      if (logo) doc.addImage(logo, 'PNG', 20, 10, 46, 17.8, 'logo', 'FAST');
       else { doc.setFontSize(20); doc.text(empresa.nombre || '', 20, 24); }
       doc.setTextColor(0, 0, 0);
       doc.setFontSize(16);
