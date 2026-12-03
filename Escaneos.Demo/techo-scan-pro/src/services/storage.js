@@ -171,7 +171,7 @@ export const exportProyectosCSV = () => {
     p.estado,
     (p.trabajos || []).map(t => t.nombre).join('; '),
     p.presupuesto?.total || 0,
-    p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-ES') : ''
+    p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-AR') : ''
   ]);
   
   const csvContent = [headers, ...rows]

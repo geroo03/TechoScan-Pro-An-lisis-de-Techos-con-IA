@@ -108,7 +108,7 @@ const Configuracion = () => {
             label="Teléfono"
             value={formData.empresa.telefono}
             onChange={(e) => handleChange('empresa', 'telefono', e.target.value)}
-            placeholder="Ej: +52 555 123 4567"
+            placeholder="Ej: 351 612-3456"
           />
           <Input
             label="Correo Electrónico"

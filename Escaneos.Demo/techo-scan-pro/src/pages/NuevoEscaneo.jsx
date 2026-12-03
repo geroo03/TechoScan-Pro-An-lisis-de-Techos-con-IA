@@ -68,7 +68,7 @@ const NuevoEscaneo = () => {
     
     // Paso 2: Datos del techo
     cliente: { nombre: '', telefono: '', email: '' },
-    ubicacion: { direccion: '', ciudad: '', codigoPostal: '', lat: 19.4326, lng: -99.1332 },
+    ubicacion: { direccion: '', ciudad: 'Córdoba', codigoPostal: '', lat: -31.4201, lng: -64.1888 },
     techo: { tipo: 'losa', condicion: 'bueno' },
     superficie: 100,
     dimensiones: { largo: 10, ancho: 10 },
@@ -555,7 +555,7 @@ const StepDatos = ({ formData, setFormData }) => {
             label="Teléfono"
             value={formData.cliente.telefono}
             onChange={(e) => handleClienteChange('telefono', e.target.value)}
-            placeholder="+52 555 123 4567"
+            placeholder="351 612-3456"
           />
           <Input
             label="Email"
@@ -574,7 +574,7 @@ const StepDatos = ({ formData, setFormData }) => {
             label="Dirección"
             value={formData.ubicacion.direccion}
             onChange={(e) => handleUbicacionChange('direccion', e.target.value)}
-            placeholder="Calle, número, colonia"
+            placeholder="Calle, número y barrio"
             required
           />
           <div className="grid grid-cols-2 gap-4">
@@ -588,7 +588,7 @@ const StepDatos = ({ formData, setFormData }) => {
               label="Código Postal"
               value={formData.ubicacion.codigoPostal}
               onChange={(e) => handleUbicacionChange('codigoPostal', e.target.value)}
-              placeholder="12345"
+              placeholder="5000"
             />
           </div>
         </div>

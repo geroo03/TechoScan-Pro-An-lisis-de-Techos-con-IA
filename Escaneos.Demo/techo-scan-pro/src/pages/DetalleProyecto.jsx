@@ -245,7 +245,7 @@ const DetalleProyecto = () => {
       // Footer
       doc.setTextColor(128, 128, 128);
       doc.setFontSize(9);
-      doc.text(`Generado el ${new Date().toLocaleDateString('es-ES')} - TechoScan Pro`, 20, 280);
+      doc.text(`Generado el ${new Date().toLocaleDateString('es-AR')}`, 20, 280);
       doc.text(`Tiempo estimado: ${proyecto.presupuesto?.diasEstimados || 'N/A'} días | Garantía: ${proyecto.presupuesto?.garantiaMaxima || 'N/A'} años`, 20, 287);
       
       doc.save(`presupuesto_${proyecto.cliente?.nombre?.replace(/\s+/g, '_') || 'proyecto'}_${id}.pdf`);
@@ -403,7 +403,7 @@ const DetalleProyecto = () => {
           <Card title="Ubicación" icon={MapIcon}>
             <div className="h-64 rounded-xl overflow-hidden">
               <MapContainer
-                center={[proyecto.ubicacion?.lat || 19.4326, proyecto.ubicacion?.lng || -99.1332]}
+                center={[proyecto.ubicacion?.lat ?? -31.4201, proyecto.ubicacion?.lng ?? -64.1888]}
                 zoom={15}
                 style={{ height: '100%', width: '100%' }}
               >
@@ -411,7 +411,7 @@ const DetalleProyecto = () => {
                   attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
-                <Marker position={[proyecto.ubicacion?.lat || 19.4326, proyecto.ubicacion?.lng || -99.1332]}>
+                <Marker position={[proyecto.ubicacion?.lat ?? -31.4201, proyecto.ubicacion?.lng ?? -64.1888]}>
                   <Popup>
                     <strong>{proyecto.cliente?.nombre}</strong><br />
                     {proyecto.ubicacion?.direccion}

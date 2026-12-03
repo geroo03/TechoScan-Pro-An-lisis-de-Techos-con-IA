@@ -195,17 +195,13 @@ export const calcularPresupuesto = (datos) => {
   };
 };
 
-// Formatear moneda
-export const formatearMoneda = (valor) => {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0
-  }).format(valor);
-};
+// Pesos argentinos, sin centavos: "$ 1.360.000". Sin valor → "—".
+const pesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+export const formatearMoneda = (valor) => (valor === null || valor === undefined || Number.isNaN(valor) ? '—' : pesos.format(valor));
 
-// Formatear superficie
-export const formatearSuperficie = (m2) => {
-  return `${m2.toLocaleString('es-MX')} m²`;
-};
+// Superficie con hasta 2 decimales: "134,47 m²"
+const metros = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+export const formatearSuperficie = (m2) => `${metros.format(m2 || 0)} m²`;
+
+// Fecha corta argentina: "03/12/2026"
+export const formatearFecha = (fecha) => (fecha ? new Date(fecha).toLocaleDateString('es-AR') : '');
