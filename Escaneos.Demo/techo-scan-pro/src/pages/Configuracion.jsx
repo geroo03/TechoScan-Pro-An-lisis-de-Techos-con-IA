@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input } from '../components';
 import { SISTEMAS, textoGarantia } from '../services/calculations';
@@ -30,7 +30,8 @@ const BellIcon = ({ className }) => (
 );
 
 const Configuracion = () => {
-  const { configuracion, actualizarConfiguracion, showToast } = useApp();
+  const { configuracion, actualizarConfiguracion, showToast, exportarRespaldo, importarRespaldo, exportarCSV } = useApp();
+  const archivoRespaldo = useRef(null);
   const [formData, setFormData] = useState(() => configuracion || configuracionPorDefecto());
   const [guardando, setGuardando] = useState(false);
 
@@ -188,6 +189,26 @@ const Configuracion = () => {
         <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
           Los materiales no se calculan solos: se cargan aparte en cada presupuesto.
         </p>
+      </Card>
+
+      {/* Respaldo */}
+      <Card title="Respaldo" subtitle="Los datos viven solo en este navegador: si se borran, se pierden." icon={SaveIcon}>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Descargá un respaldo cada tanto y guardalo en Drive o mandátelo por WhatsApp. Al importarlo, los proyectos
+          del archivo se suman a los que ya hay (si un proyecto está en los dos, queda el del archivo).
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button onClick={exportarRespaldo} icon={SaveIcon}>Descargar respaldo</Button>
+          <Button variant="secondary" onClick={() => archivoRespaldo.current?.click()}>Importar respaldo</Button>
+          <Button variant="secondary" onClick={exportarCSV}>Exportar planilla (CSV)</Button>
+          <input
+            ref={archivoRespaldo}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) importarRespaldo(f); e.target.value = ''; }}
+          />
+        </div>
       </Card>
 
       {/* Notificaciones */}

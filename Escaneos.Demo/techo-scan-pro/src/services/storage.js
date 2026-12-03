@@ -8,6 +8,13 @@ const STORAGE_KEYS = {
   DARK_MODE: 'techoscan_darkMode'
 };
 
+/** Error de guardado (casi siempre: el almacenamiento del navegador se llenó). */
+export const MENSAJE_GUARDADO =
+  'No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado. Exportá un respaldo y borrá proyectos viejos o fotos.';
+const guardarOFallar = (ok) => {
+  if (!ok) throw new Error(MENSAJE_GUARDADO);
+};
+
 // Proyectos/Escaneos
 export const getProyectos = () => {
   try {
@@ -38,7 +45,7 @@ export const addProyecto = (proyecto) => {
     estado: 'pendiente'
   };
   proyectos.unshift(nuevoProyecto);
-  saveProyectos(proyectos);
+  guardarOFallar(saveProyectos(proyectos));
   return nuevoProyecto;
 };
 
@@ -47,7 +54,7 @@ export const updateProyecto = (id, datos) => {
   const index = proyectos.findIndex(p => p.id === id);
   if (index !== -1) {
     proyectos[index] = { ...proyectos[index], ...datos, fechaActualizacion: new Date().toISOString() };
-    saveProyectos(proyectos);
+    guardarOFallar(saveProyectos(proyectos));
     return proyectos[index];
   }
   return null;
@@ -56,7 +63,7 @@ export const updateProyecto = (id, datos) => {
 export const deleteProyecto = (id) => {
   const proyectos = getProyectos();
   const filtrados = proyectos.filter(p => p.id !== id);
-  saveProyectos(filtrados);
+  guardarOFallar(saveProyectos(filtrados));
   return true;
 };
 
@@ -204,4 +211,33 @@ export const exportProyectosCSV = () => {
   ]);
   
   return armarCSV([headers, ...rows]);
+};
+
+// Respaldo completo (proyectos + configuración) para guardar fuera del navegador o pasar a otro equipo
+const APP_RESPALDO = 'aquatech-medidor';
+
+export const armarRespaldo = (proyectos, configuracion) =>
+  JSON.stringify({ app: APP_RESPALDO, version: 1, fecha: new Date().toISOString(), proyectos, configuracion }, null, 2);
+
+/**
+ * Lee un respaldo y lo combina con lo que ya hay: los proyectos del archivo pisan a los que tienen
+ * el mismo id y el resto se conserva. Tira un error con un mensaje claro si el archivo no sirve.
+ */
+export const leerRespaldo = (texto, proyectosActuales = []) => {
+  let datos;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    throw new Error('El archivo no es un respaldo válido (no es JSON).');
+  }
+  if (datos?.app !== APP_RESPALDO || !Array.isArray(datos.proyectos)) {
+    throw new Error('El archivo no es un respaldo de esta app.');
+  }
+  const importados = datos.proyectos.filter((p) => p && typeof p.id === 'string');
+  const ids = new Set(importados.map((p) => p.id));
+  return {
+    proyectos: [...importados, ...proyectosActuales.filter((p) => !ids.has(p.id))],
+    configuracion: datos.configuracion ? combinarConfiguracion(datos.configuracion) : null,
+    cantidad: importados.length,
+  };
 };

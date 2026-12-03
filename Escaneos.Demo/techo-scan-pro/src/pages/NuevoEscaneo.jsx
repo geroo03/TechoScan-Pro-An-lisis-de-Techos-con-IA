@@ -12,6 +12,7 @@ import {
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
+import { comprimirImagen } from '../services/imagenes';
 
 // Iconos inline
 const CameraIcon = ({ className }) => (
@@ -95,18 +96,15 @@ const NuevoEscaneo = () => {
   }, [formData.trabajosSeleccionados, formData.superficie, configuracion]);
 
   // Manejar subida de imagen
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({
-          ...prev,
-          imagen: file,
-          imagenPreview: reader.result
-        }));
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const foto = await comprimirImagen(file);
+      setFormData(prev => ({ ...prev, imagen: foto, imagenPreview: foto }));
+    } catch (error) {
+      showToast(error.message, 'error');
     }
   };
 
@@ -142,10 +140,10 @@ const NuevoEscaneo = () => {
     try {
       const proyecto = agregarProyecto({
         ...formData,
-        imagen: formData.imagenPreview // Guardar como base64
+        imagen: formData.imagenPreview // foto ya comprimida, como data URL
       });
-      showToast('Proyecto guardado exitosamente', 'success');
-      navigate(`/proyectos/${proyecto.id}`);
+      // Si no se pudo guardar, el aviso ya salió y los datos siguen en pantalla
+      if (proyecto) navigate(`/proyectos/${proyecto.id}`);
     } catch (error) {
       showToast('Error al guardar proyecto', 'error');
     } finally {
@@ -323,15 +321,12 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload })
     ctx.drawImage(video, 0, 0);
     
     const imagenBase64 = canvas.toDataURL('image/jpeg', 0.9);
-    
-    setFormData(prev => ({
-      ...prev,
-      imagenPreview: imagenBase64,
-      imagen: imagenBase64
-    }));
-    
     detenerCamara();
     setModoCaptura('upload');
+    comprimirImagen(imagenBase64).then(
+      (foto) => setFormData(prev => ({ ...prev, imagenPreview: foto, imagen: foto })),
+      () => setFormData(prev => ({ ...prev, imagenPreview: imagenBase64, imagen: imagenBase64 }))
+    );
   };
 
   // Limpiar al desmontar
