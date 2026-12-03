@@ -1,5 +1,6 @@
 // Servicio de almacenamiento en LocalStorage
 import { preciosIniciales } from './calculations';
+import { armarCSV } from './csv';
 
 const STORAGE_KEYS = {
   PROYECTOS: 'techoscan_proyectos',
@@ -185,8 +186,8 @@ export const exportProyectosCSV = () => {
     'Tipo de Techo',
     'Superficie (m²)',
     'Estado',
-    'Trabajos',
-    'Presupuesto Total',
+    'Sistemas',
+    'Total (ARS)',
     'Fecha Creación'
   ];
   
@@ -197,14 +198,10 @@ export const exportProyectosCSV = () => {
     p.techo?.tipo || '',
     p.superficie || 0,
     p.estado,
-    (p.trabajos || []).map(t => t.nombre).join('; '),
-    p.presupuesto?.total || 0,
+    (p.presupuesto?.detalleTrabajos || []).map(t => t.nombre).join('; '),
+    p.presupuesto?.total ?? '',
     p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-AR') : ''
   ]);
   
-  const csvContent = [headers, ...rows]
-    .map(row => row.map(cell => `"${cell}"`).join(','))
-    .join('\n');
-  
-  return csvContent;
+  return armarCSV([headers, ...rows]);
 };

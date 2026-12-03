@@ -111,11 +111,12 @@ export const AppProvider = ({ children }) => {
   const exportarCSV = () => {
     const csv = storage.exportProyectosCSV();
     if (csv) {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      // BOM: para que Excel lea bien las tildes
+      const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `proyectos_techoscan_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `presupuestos_aquatech_${new Date().toISOString().split('T')[0]}.csv`;
       link.click();
       URL.revokeObjectURL(url);
       showToast('Archivo CSV exportado', 'success');
