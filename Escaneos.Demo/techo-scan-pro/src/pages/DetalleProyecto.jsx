@@ -1,7 +1,5 @@
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Canvas } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera, Environment } from '@react-three/drei';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import { useApp } from '../context/AppContext';
@@ -13,7 +11,6 @@ import {
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
-import { generarResumenIA, chatConBALO } from '../services/aiService';
 
 // Fix para iconos de Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -42,85 +39,12 @@ const PrinterIcon = ({ className }) => (
   </svg>
 );
 
-const CubeIcon = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-  </svg>
-);
-
 const MapIcon = ({ className }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
   </svg>
 );
-
-const SparklesIcon = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-  </svg>
-);
-
-const ChatIcon = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-  </svg>
-);
-
-// Componente 3D del techo
-const Roof3D = ({ tipo, largo, ancho, condicion }) => {
-  const condicionColor = {
-    excelente: '#22c55e',
-    bueno: '#84cc16',
-    regular: '#eab308',
-    malo: '#f97316',
-    critico: '#ef4444'
-  };
-  
-  const color = condicionColor[condicion] || '#94a3b8';
-  const scaleX = Math.min(largo / 10, 2);
-  const scaleZ = Math.min(ancho / 10, 2);
-
-  return (
-    <group>
-      {/* Base/Paredes */}
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[scaleX * 4, 1, scaleZ * 4]} />
-        <meshStandardMaterial color="#e2e8f0" />
-      </mesh>
-      
-      {/* Techo según tipo */}
-      {tipo === 'losa' ? (
-        // Losa plana
-        <mesh position={[0, 1.1, 0]}>
-          <boxGeometry args={[scaleX * 4.2, 0.2, scaleZ * 4.2]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      ) : tipo === 'chapa' || tipo === 'teja' ? (
-        // Techo a dos aguas
-        <group position={[0, 1, 0]}>
-          <mesh position={[0, 0.5, scaleZ]} rotation={[Math.PI / 6, 0, 0]}>
-            <boxGeometry args={[scaleX * 4.2, 0.1, scaleZ * 2.5]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          <mesh position={[0, 0.5, -scaleZ]} rotation={[-Math.PI / 6, 0, 0]}>
-            <boxGeometry args={[scaleX * 4.2, 0.1, scaleZ * 2.5]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-        </group>
-      ) : (
-        // Default: losa
-        <mesh position={[0, 1.1, 0]}>
-          <boxGeometry args={[scaleX * 4.2, 0.2, scaleZ * 4.2]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      )}
-      
-      {/* Grid de referencia */}
-      <gridHelper args={[10, 10, '#94a3b8', '#e2e8f0']} position={[0, 0, 0]} />
-    </group>
-  );
-};
 
 // Vista 2D del techo
 const Roof2D = ({ largo, ancho, trabajos }) => {
@@ -221,89 +145,6 @@ const Roof2D = ({ largo, ancho, trabajos }) => {
   );
 };
 
-// Componente de Chat con IA
-const ChatIA = ({ proyecto }) => {
-  const [mensajes, setMensajes] = useState([
-    { tipo: 'asistente', mensaje: '¡Hola! Soy BALO, tu asistente de impermeabilización. ¿En qué puedo ayudarte con este proyecto?' }
-  ]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const chatRef = useRef(null);
-
-  useEffect(() => {
-    if (chatRef.current) {
-      chatRef.current.scrollTop = chatRef.current.scrollHeight;
-    }
-  }, [mensajes]);
-
-  const enviarMensaje = async () => {
-    if (!input.trim() || loading) return;
-    
-    const nuevoMensaje = { tipo: 'usuario', mensaje: input };
-    setMensajes(prev => [...prev, nuevoMensaje]);
-    setInput('');
-    setLoading(true);
-    
-    try {
-      const respuesta = await chatConBALO(input, {
-        superficie: proyecto.superficie,
-        tipoTecho: proyecto.techo?.tipo,
-        condicion: proyecto.techo?.condicion
-      });
-      setMensajes(prev => [...prev, respuesta]);
-    } catch (error) {
-      setMensajes(prev => [...prev, { tipo: 'asistente', mensaje: 'Lo siento, hubo un error. Intenta de nuevo.' }]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col h-80">
-      <div ref={chatRef} className="flex-1 overflow-y-auto space-y-3 p-3">
-        {mensajes.map((msg, idx) => (
-          <div key={idx} className={`flex ${msg.tipo === 'usuario' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[80%] p-3 rounded-2xl text-sm ${
-              msg.tipo === 'usuario'
-                ? 'bg-primary-600 text-white rounded-br-sm'
-                : 'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white rounded-bl-sm'
-            }`}>
-              {msg.mensaje}
-            </div>
-          </div>
-        ))}
-        {loading && (
-          <div className="flex justify-start">
-            <div className="bg-slate-100 dark:bg-slate-700 p-3 rounded-2xl rounded-bl-sm">
-              <div className="flex gap-1">
-                <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-      
-      <div className="p-3 border-t border-slate-200 dark:border-slate-700">
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && enviarMensaje()}
-            placeholder="Escribe tu pregunta..."
-            className="flex-1 px-4 py-2 bg-slate-100 dark:bg-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-          />
-          <Button size="sm" onClick={enviarMensaje} disabled={loading}>
-            Enviar
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const DetalleProyecto = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -311,19 +152,13 @@ const DetalleProyecto = () => {
   
   const [proyecto, setProyecto] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [vista3D, setVista3D] = useState(true);
-  const [resumenIA, setResumenIA] = useState(null);
   const [generandoPDF, setGenerandoPDF] = useState(false);
-  const [showChat, setShowChat] = useState(false);
 
   useEffect(() => {
-    const cargar = async () => {
+    const cargar = () => {
       const data = obtenerProyecto(id);
       if (data) {
         setProyecto(data);
-        // Generar resumen IA
-        const resumen = await generarResumenIA(data);
-        setResumenIA(resumen);
       } else {
         showToast('Proyecto no encontrado', 'error');
         navigate('/proyectos');
@@ -553,55 +388,15 @@ const DetalleProyecto = () => {
 
         {/* Columna central - Visualizaciones */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Vista 3D/2D */}
-          <Card 
-            title={vista3D ? "Vista 3D" : "Vista 2D (Planta)"}
-            icon={CubeIcon}
-            actions={
-              <div className="flex gap-2">
-                <Button
-                  variant={vista3D ? 'primary' : 'ghost'}
-                  size="sm"
-                  onClick={() => setVista3D(true)}
-                >
-                  3D
-                </Button>
-                <Button
-                  variant={!vista3D ? 'primary' : 'ghost'}
-                  size="sm"
-                  onClick={() => setVista3D(false)}
-                >
-                  2D
-                </Button>
-              </div>
-            }
-          >
-            {vista3D ? (
-              <div className="h-80 rounded-xl overflow-hidden bg-gradient-to-b from-sky-100 to-sky-200 dark:from-slate-800 dark:to-slate-900">
-                <Canvas>
-                  <PerspectiveCamera makeDefault position={[8, 6, 8]} />
-                  <OrbitControls enablePan enableZoom enableRotate />
-                  <ambientLight intensity={0.5} />
-                  <directionalLight position={[10, 10, 5]} intensity={1} />
-                  <Suspense fallback={null}>
-                    <Roof3D 
-                      tipo={proyecto.techo?.tipo}
-                      largo={proyecto.dimensiones?.largo || 10}
-                      ancho={proyecto.dimensiones?.ancho || 10}
-                      condicion={proyecto.techo?.condicion}
-                    />
-                  </Suspense>
-                </Canvas>
-              </div>
-            ) : (
-              <div className="flex justify-center p-4">
-                <Roof2D 
-                  largo={proyecto.dimensiones?.largo || 10}
-                  ancho={proyecto.dimensiones?.ancho || 10}
-                  trabajos={proyecto.trabajosSeleccionados}
-                />
-              </div>
-            )}
+          {/* Vista en planta */}
+          <Card title="Vista en planta">
+            <div className="flex justify-center p-4">
+              <Roof2D 
+                largo={proyecto.dimensiones?.largo || 10}
+                ancho={proyecto.dimensiones?.ancho || 10}
+                trabajos={proyecto.trabajosSeleccionados}
+              />
+            </div>
           </Card>
 
           {/* Mapa */}
@@ -655,50 +450,6 @@ const DetalleProyecto = () => {
           </div>
         </Card>
 
-        {/* Análisis IA */}
-        <Card 
-          title="Análisis IA" 
-          icon={SparklesIcon}
-          actions={
-            <Button variant="ghost" size="sm" onClick={() => setShowChat(!showChat)} icon={ChatIcon}>
-              Chat
-            </Button>
-          }
-        >
-          {showChat ? (
-            <ChatIA proyecto={proyecto} />
-          ) : resumenIA ? (
-            <div className="space-y-4">
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {resumenIA.resumen}
-              </p>
-              
-              <div className="space-y-2">
-                <h4 className="font-medium text-slate-900 dark:text-white">Puntos Clave</h4>
-                {resumenIA.puntosClave.map((punto, idx) => (
-                  <div key={idx} className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                    {punto}
-                  </div>
-                ))}
-              </div>
-              
-              {resumenIA.advertencias.length > 0 && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
-                  {resumenIA.advertencias.map((adv, idx) => (
-                    <p key={idx} className="text-sm text-amber-700 dark:text-amber-400">{adv}</p>
-                  ))}
-                </div>
-              )}
-              
-              <p className="text-sm text-slate-500 dark:text-slate-400 italic">
-                {resumenIA.recomendacionFinal}
-              </p>
-            </div>
-          ) : (
-            <Loading text="Generando análisis..." />
-          )}
-        </Card>
       </div>
 
       {/* Imagen si existe */}

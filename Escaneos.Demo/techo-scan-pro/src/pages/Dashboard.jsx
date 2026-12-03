@@ -261,9 +261,9 @@ const Dashboard = () => {
       <Card padding="lg" className="bg-gradient-to-r from-primary-600 to-primary-800 border-0">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="text-white">
-            <h3 className="text-xl font-bold">¿Listo para escanear un techo?</h3>
+            <h3 className="text-xl font-bold">¿Nuevo presupuesto?</h3>
             <p className="text-primary-100 mt-1">
-              Utiliza nuestra IA para analizar, calcular y generar presupuestos automáticos.
+              Cargá los datos del techo, elegí el sistema y armá el presupuesto.
             </p>
           </div>
           <Link to="/escaneo">
@@ -272,7 +272,7 @@ const Dashboard = () => {
               size="lg"
               className="bg-white text-primary-600 hover:bg-primary-50"
             >
-              Iniciar Escaneo
+              Nuevo presupuesto
             </Button>
           </Link>
         </div>

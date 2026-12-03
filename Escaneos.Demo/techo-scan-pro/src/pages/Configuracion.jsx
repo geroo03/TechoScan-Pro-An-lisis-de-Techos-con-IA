@@ -263,7 +263,7 @@ const Configuracion = () => {
                 React + Vite + Tailwind
               </span>
               <span className="text-slate-500 dark:text-slate-400">
-                Three.js + Leaflet
+                Leaflet
               </span>
             </div>
           </div>

@@ -10,7 +10,6 @@ import {
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
-import { analizarImagenTecho, chatConBALO } from '../services/aiService';
 
 // Iconos inline
 const CameraIcon = ({ className }) => (
@@ -44,14 +43,8 @@ const ArrowRightIcon = ({ className }) => (
   </svg>
 );
 
-const SparklesIcon = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-  </svg>
-);
-
 const STEPS = [
-  { id: 'escaneo', title: 'Escaneo', subtitle: 'Imagen del techo' },
+  { id: 'escaneo', title: 'Foto', subtitle: 'Imagen del techo (opcional)' },
   { id: 'datos', title: 'Datos', subtitle: 'Información del techo' },
   { id: 'trabajos', title: 'Trabajos', subtitle: 'Seleccionar servicios' },
   { id: 'calculo', title: 'Cálculo', subtitle: 'Presupuesto' },
@@ -66,14 +59,12 @@ const NuevoEscaneo = () => {
   
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [analizando, setAnalizando] = useState(false);
   
   // Datos del formulario
   const [formData, setFormData] = useState({
     // Paso 1: Escaneo
     imagen: null,
     imagenPreview: null,
-    analisisIA: null,
     
     // Paso 2: Datos del techo
     cliente: { nombre: '', telefono: '', email: '' },
@@ -116,31 +107,6 @@ const NuevoEscaneo = () => {
         }));
       };
       reader.readAsDataURL(file);
-    }
-  };
-
-  // Analizar imagen con IA
-  const handleAnalizarIA = async () => {
-    if (!formData.imagenPreview) {
-      showToast('Primero sube una imagen del techo', 'warning');
-      return;
-    }
-    
-    setAnalizando(true);
-    try {
-      const resultado = await analizarImagenTecho(formData.imagenPreview);
-      if (resultado.exito) {
-        setFormData(prev => ({
-          ...prev,
-          analisisIA: resultado.analisis,
-          techo: { ...prev.techo, condicion: resultado.analisis.condicionSugerida }
-        }));
-        showToast('Análisis completado', 'success');
-      }
-    } catch (error) {
-      showToast('Error al analizar imagen', 'error');
-    } finally {
-      setAnalizando(false);
     }
   };
 
@@ -208,8 +174,6 @@ const NuevoEscaneo = () => {
           setFormData={setFormData}
           fileInputRef={fileInputRef}
           handleImageUpload={handleImageUpload}
-          handleAnalizarIA={handleAnalizarIA}
-          analizando={analizando}
         />;
       case 1:
         return <StepDatos formData={formData} setFormData={setFormData} />;
@@ -303,13 +267,12 @@ const StopIcon = ({ className }) => (
 );
 
 // Paso 1: Escaneo de imagen
-const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, handleAnalizarIA, analizando }) => {
+const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload }) => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [modoCaptura, setModoCaptura] = useState('upload'); // 'upload' | 'camera'
   const [camaraActiva, setCamaraActiva] = useState(false);
   const [stream, setStream] = useState(null);
-  const [escaneando, setEscaneando] = useState(false);
 
   // Iniciar cámara
   const iniciarCamara = async () => {
@@ -371,18 +334,6 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
     setModoCaptura('upload');
   };
 
-  // Simular escaneo en tiempo real
-  const iniciarEscaneoTiempoReal = async () => {
-    setEscaneando(true);
-    
-    // Simular animación de escaneo por 3 segundos
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    
-    // Capturar y analizar
-    capturarFoto();
-    setEscaneando(false);
-  };
-
   // Limpiar al desmontar
   useEffect(() => {
     return () => {
@@ -393,7 +344,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
   }, [stream]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="max-w-2xl">
       {/* Upload de imagen o Cámara */}
       <Card title="Imagen del Techo" icon={CameraIcon}>
         <div className="space-y-4">
@@ -408,7 +359,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
               }`}
             >
               <UploadIcon className="w-4 h-4" />
-              Subir Imagen
+              Subir foto
             </button>
             <button
               onClick={() => setModoCaptura('camera')}
@@ -419,7 +370,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
               }`}
             >
               <VideoIcon className="w-4 h-4" />
-              Cámara en Vivo
+              Usar la cámara
             </button>
           </div>
 
@@ -445,7 +396,8 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     className="w-full h-64 object-cover rounded-xl"
                   />
                   <button
-                    onClick={() => setFormData(prev => ({ ...prev, imagen: null, imagenPreview: null, analisisIA: null }))}
+                    onClick={() => setFormData(prev => ({ ...prev, imagen: null, imagenPreview: null }))}
+                    aria-label="Quitar la foto"
                     className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -460,34 +412,22 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                 >
                   <UploadIcon className="w-12 h-12 mx-auto text-slate-400 mb-4" />
                   <p className="text-slate-600 dark:text-slate-300 font-medium">
-                    Haz clic para subir una imagen
+                    Tocá para subir una foto del techo
                   </p>
                   <p className="text-sm text-slate-400 mt-1">
-                    JPG, PNG hasta 10MB
+                    Es opcional. Se achica antes de guardarla.
                   </p>
                 </div>
               )}
               
-              <div className="flex gap-3">
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  onClick={() => fileInputRef.current?.click()}
-                  icon={UploadIcon}
-                >
-                  Subir Imagen
-                </Button>
-                <Button
-                  variant="primary"
-                  fullWidth
-                  onClick={handleAnalizarIA}
-                  loading={analizando}
-                  disabled={!formData.imagenPreview}
-                  icon={SparklesIcon}
-                >
-                  Analizar con IA
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={() => fileInputRef.current?.click()}
+                icon={UploadIcon}
+              >
+                {formData.imagenPreview ? 'Cambiar foto' : 'Subir foto'}
+              </Button>
             </>
           )}
 
@@ -505,20 +445,8 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                       className="w-full h-64 object-cover rounded-xl bg-black"
                     />
                     
-                    {/* Overlay de escaneo */}
-                    {escaneando && (
-                      <div className="absolute inset-0 bg-black/30 rounded-xl flex items-center justify-center">
-                        <div className="text-center text-white">
-                          <div className="w-full h-1 bg-primary-500 absolute left-0 animate-scan opacity-70" />
-                          <SparklesIcon className="w-12 h-12 mx-auto mb-2 animate-pulse" />
-                          <p className="font-medium">Escaneando techo...</p>
-                          <p className="text-sm opacity-80">Detectando superficie y daños</p>
-                        </div>
-                      </div>
-                    )}
-                    
                     {/* Grid de ayuda */}
-                    {!escaneando && (
+                    {(
                       <div className="absolute inset-4 border-2 border-white/30 rounded-lg pointer-events-none">
                         <div className="absolute top-0 left-1/3 w-px h-full bg-white/20" />
                         <div className="absolute top-0 left-2/3 w-px h-full bg-white/20" />
@@ -532,7 +460,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     <VideoIcon className="w-16 h-16 text-slate-600 mb-4" />
                     <p className="text-slate-400 font-medium mb-2">Cámara no activa</p>
                     <p className="text-sm text-slate-500">
-                      Haz clic en "Iniciar Cámara" para capturar una imagen en tiempo real
+                      Tocá "Iniciar cámara" para sacar la foto
                     </p>
                   </div>
                 )}
@@ -546,7 +474,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     onClick={iniciarCamara}
                     icon={VideoIcon}
                   >
-                    Iniciar Cámara
+                    Iniciar cámara
                   </Button>
                 ) : (
                   <>
@@ -558,108 +486,22 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                       Detener
                     </Button>
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       fullWidth
                       onClick={capturarFoto}
                       icon={CameraIcon}
                     >
-                      Capturar Foto
-                    </Button>
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      onClick={iniciarEscaneoTiempoReal}
-                      loading={escaneando}
-                      icon={SparklesIcon}
-                    >
-                      Escanear con IA
+                      Sacar foto
                     </Button>
                   </>
                 )}
               </div>
               
-              {camaraActiva && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-                  Apunta la cámara al techo. Usa "Escanear con IA" para análisis automático en tiempo real.
-                </p>
-              )}
             </>
           )}
         </div>
       </Card>
 
-      {/* Resultados del análisis */}
-      <Card title="Análisis de IA" icon={SparklesIcon}>
-        {analizando ? (
-          <Loading text="Analizando imagen..." />
-        ) : formData.analisisIA ? (
-          <div className="space-y-4">
-            {/* Resumen */}
-            <div className="p-4 bg-primary-50 dark:bg-primary-900/20 rounded-xl">
-              <div className="flex items-center gap-2 mb-2">
-                <SparklesIcon className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                <span className="font-semibold text-primary-600 dark:text-primary-400">
-                  Confianza: {formData.analisisIA.confianza}%
-                </span>
-              </div>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {formData.analisisIA.resumen}
-              </p>
-            </div>
-            
-            {/* Problemas detectados */}
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-2">
-                Problemas Detectados ({formData.analisisIA.problemas.length})
-              </h4>
-              <div className="space-y-2">
-                {formData.analisisIA.problemas.map((problema, idx) => (
-                  <div key={idx} className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg">
-                    <span className={`px-2 py-0.5 text-xs font-medium rounded ${
-                      problema.severidad === 'alta' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
-                      problema.severidad === 'media' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                    }`}>
-                      {problema.severidad}
-                    </span>
-                    <div>
-                      <p className="text-sm font-medium text-slate-900 dark:text-white">{problema.descripcion}</p>
-                      <p className="text-xs text-slate-500">Área afectada: ~{problema.area}%</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            {/* Recomendaciones */}
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-2">Recomendaciones</h4>
-              <div className="space-y-2">
-                {formData.analisisIA.recomendaciones.map((rec, idx) => {
-                  const trabajo = CATALOGO_TRABAJOS.find(t => t.id === rec.trabajo);
-                  return (
-                    <div key={idx} className="flex items-center gap-2 text-sm">
-                      <span className={`w-2 h-2 rounded-full ${
-                        rec.prioridad === 'alta' ? 'bg-red-500' : 'bg-amber-500'
-                      }`} />
-                      <span className="text-slate-600 dark:text-slate-300">
-                        {trabajo?.nombre || rec.trabajo}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="text-center py-8">
-            <SparklesIcon className="w-16 h-16 mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-            <p className="text-slate-500 dark:text-slate-400">
-              Sube una imagen y haz clic en "Analizar con IA" para detectar problemas automáticamente
-            </p>
-          </div>
-        )}
-      </Card>
     </div>
   );
 };
@@ -768,13 +610,6 @@ const StepDatos = ({ formData, setFormData }) => {
             options={CONDICIONES_TECHO.map(c => ({ value: c.id, label: `${c.nombre} - ${c.descripcion}` }))}
           />
           
-          {formData.analisisIA && (
-            <div className="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg text-sm">
-              <span className="text-primary-600 dark:text-primary-400">
-                La IA sugiere: Condición "{CONDICIONES_TECHO.find(c => c.id === formData.analisisIA.condicionSugerida)?.nombre}"
-              </span>
-            </div>
-          )}
         </div>
       </Card>
 
@@ -837,7 +672,6 @@ const StepTrabajos = ({ formData, toggleTrabajo }) => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {CATALOGO_TRABAJOS.map((trabajo) => {
           const isSelected = formData.trabajosSeleccionados.includes(trabajo.id);
-          const isRecommended = formData.analisisIA?.recomendaciones.some(r => r.trabajo === trabajo.id);
           
           return (
             <div
@@ -851,12 +685,6 @@ const StepTrabajos = ({ formData, toggleTrabajo }) => {
                 }
               `}
             >
-              {isRecommended && (
-                <span className="absolute -top-2 -right-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-medium rounded-full">
-                  Recomendado
-                </span>
-              )}
-              
               <div className="flex items-start gap-3">
                 <div 
                   className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
