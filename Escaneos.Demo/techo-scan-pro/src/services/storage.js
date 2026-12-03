@@ -1,4 +1,5 @@
-// Servicio de almacenamiento en LocalStorage para TechoScan Pro
+// Servicio de almacenamiento en LocalStorage
+import { preciosIniciales } from './calculations';
 
 const STORAGE_KEYS = {
   PROYECTOS: 'techoscan_proyectos',
@@ -64,30 +65,46 @@ export const getProyectoById = (id) => {
 };
 
 // Configuración
+export const configuracionPorDefecto = () => ({
+  empresa: {
+    nombre: 'TechoScan Pro',
+    direccion: 'Av. Principal #123, Ciudad',
+    telefono: '+1 234 567 890',
+    email: 'contacto@techoscanpro.com',
+    logo: null
+  },
+  precios: {
+    sistemas: preciosIniciales() // pesos por m², editables; null = sin precio
+  },
+  notificaciones: {
+    email: true,
+    push: false
+  }
+});
+
+/** Lo guardado pisa los valores por defecto, sección por sección (así los campos nuevos aparecen). */
+export const combinarConfiguracion = (guardada) => {
+  const base = configuracionPorDefecto();
+  if (!guardada || typeof guardada !== 'object') return base;
+  const resultado = { ...base };
+  for (const seccion of Object.keys(base)) {
+    resultado[seccion] = { ...base[seccion], ...(guardada[seccion] || {}) };
+  }
+  resultado.precios.sistemas = { ...base.precios.sistemas, ...(guardada.precios?.sistemas || {}) };
+  // Restos de la versión anterior que ya no se usan (mano de obra aparte, margen de ganancia, IVA 16%)
+  delete resultado.precios.manoDeObra;
+  delete resultado.precios.margen;
+  delete resultado.precios.iva;
+  return resultado;
+};
+
 export const getConfiguracion = () => {
   try {
     const data = localStorage.getItem(STORAGE_KEYS.CONFIGURACION);
-    return data ? JSON.parse(data) : {
-      empresa: {
-        nombre: 'TechoScan Pro',
-        direccion: 'Av. Principal #123, Ciudad',
-        telefono: '+1 234 567 890',
-        email: 'contacto@techoscanpro.com',
-        logo: null
-      },
-      precios: {
-        manoDeObra: 150, // por m²
-        margen: 20, // porcentaje
-        iva: 16 // porcentaje
-      },
-      notificaciones: {
-        email: true,
-        push: false
-      }
-    };
+    return combinarConfiguracion(data ? JSON.parse(data) : null);
   } catch (error) {
     console.error('Error al leer configuración:', error);
-    return null;
+    return configuracionPorDefecto();
   }
 };
 

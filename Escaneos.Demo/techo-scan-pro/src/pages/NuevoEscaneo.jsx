@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input, Select, Stepper, Loading } from '../components';
 import { 
-  CATALOGO_TRABAJOS, 
+  SISTEMAS,
   TIPOS_TECHO, 
   CONDICIONES_TECHO, 
   calcularPresupuesto,
+  precioDe,
+  textoGarantia,
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
@@ -46,7 +48,7 @@ const ArrowRightIcon = ({ className }) => (
 const STEPS = [
   { id: 'escaneo', title: 'Foto', subtitle: 'Imagen del techo (opcional)' },
   { id: 'datos', title: 'Datos', subtitle: 'Información del techo' },
-  { id: 'trabajos', title: 'Trabajos', subtitle: 'Seleccionar servicios' },
+  { id: 'trabajos', title: 'Sistema', subtitle: 'Qué se hace' },
   { id: 'calculo', title: 'Cálculo', subtitle: 'Presupuesto' },
   { id: 'resumen', title: 'Resumen', subtitle: 'Confirmar' }
 ];
@@ -82,17 +84,15 @@ const NuevoEscaneo = () => {
 
   // Calcular presupuesto cuando cambian los datos relevantes
   useEffect(() => {
-    if (formData.trabajosSeleccionados.length > 0 && formData.superficie > 0) {
-      const presupuesto = calcularPresupuesto({
-        superficie: formData.superficie,
-        tipoTecho: formData.techo.tipo,
-        condicion: formData.techo.condicion,
-        trabajosSeleccionados: formData.trabajosSeleccionados,
-        config: configuracion
-      });
-      setFormData(prev => ({ ...prev, presupuesto }));
-    }
-  }, [formData.trabajosSeleccionados, formData.superficie, formData.techo, configuracion]);
+    const presupuesto = formData.trabajosSeleccionados.length > 0
+      ? calcularPresupuesto({
+          superficie: formData.superficie,
+          trabajosSeleccionados: formData.trabajosSeleccionados,
+          config: configuracion
+        })
+      : null;
+    setFormData(prev => ({ ...prev, presupuesto }));
+  }, [formData.trabajosSeleccionados, formData.superficie, configuracion]);
 
   // Manejar subida de imagen
   const handleImageUpload = (e) => {
@@ -159,7 +159,7 @@ const NuevoEscaneo = () => {
       case 0: return true; // Imagen opcional
       case 1: return formData.cliente.nombre && formData.ubicacion.direccion && formData.superficie > 0;
       case 2: return formData.trabajosSeleccionados.length > 0;
-      case 3: return formData.presupuesto !== null;
+      case 3: return Boolean(formData.presupuesto?.completo); // sin precio no hay total
       case 4: return true;
       default: return true;
     }
@@ -178,7 +178,7 @@ const NuevoEscaneo = () => {
       case 1:
         return <StepDatos formData={formData} setFormData={setFormData} />;
       case 2:
-        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} />;
+        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} configuracion={configuracion} />;
       case 3:
         return <StepCalculo formData={formData} />;
       case 4:
@@ -665,20 +665,22 @@ const StepDatos = ({ formData, setFormData }) => {
   );
 };
 
-// Paso 3: Selección de trabajos
-const StepTrabajos = ({ formData, toggleTrabajo }) => {
+// Paso 3: Sistema a aplicar
+const StepTrabajos = ({ formData, toggleTrabajo, configuracion }) => {
   return (
-    <Card title="Seleccionar Trabajos" subtitle="Elige los servicios a incluir en el presupuesto">
+    <Card title="Sistema" subtitle="Elegí qué se hace. Los precios por m² se editan en Configuración.">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {CATALOGO_TRABAJOS.map((trabajo) => {
-          const isSelected = formData.trabajosSeleccionados.includes(trabajo.id);
-          
+        {SISTEMAS.map((sistema) => {
+          const isSelected = formData.trabajosSeleccionados.includes(sistema.id);
+          const precio = precioDe(configuracion, sistema.id);
           return (
-            <div
-              key={trabajo.id}
-              onClick={() => toggleTrabajo(trabajo.id)}
+            <button
+              type="button"
+              key={sistema.id}
+              onClick={() => toggleTrabajo(sistema.id)}
+              aria-pressed={isSelected}
               className={`
-                relative p-4 rounded-xl border-2 cursor-pointer transition-all
+                text-left p-4 rounded-xl border-2 transition-all
                 ${isSelected 
                   ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20' 
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
@@ -686,146 +688,83 @@ const StepTrabajos = ({ formData, toggleTrabajo }) => {
               `}
             >
               <div className="flex items-start gap-3">
-                <div 
-                  className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: `${trabajo.color}20` }}
-                >
-                  <div 
-                    className="w-4 h-4 rounded"
-                    style={{ backgroundColor: trabajo.color }}
-                  />
-                </div>
-                
                 <div className="flex-1 min-w-0">
-                  <h4 className="font-medium text-slate-900 dark:text-white">
-                    {trabajo.nombre}
-                  </h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
-                    {trabajo.descripcion}
+                  <h4 className="font-medium text-slate-900 dark:text-white">{sistema.nombre}</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Garantía: {textoGarantia(sistema.garantia)}
                   </p>
-                  <p className="text-sm font-semibold text-primary-600 dark:text-primary-400 mt-2">
-                    {formatearMoneda(trabajo.precioM2)}/m²
+                  <p className={`text-sm font-semibold mt-2 ${precio ? 'text-primary-600 dark:text-primary-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {precio ? `${formatearMoneda(precio)} por m²` : 'Sin precio cargado'}
                   </p>
                 </div>
-                
                 <div className={`
                   w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0
-                  ${isSelected 
-                    ? 'border-primary-500 bg-primary-500' 
-                    : 'border-slate-300 dark:border-slate-600'
-                  }
+                  ${isSelected ? 'border-primary-500 bg-primary-500' : 'border-slate-300 dark:border-slate-600'}
                 `}>
                   {isSelected && <CheckIcon className="w-4 h-4 text-white" />}
                 </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
-      
-      {formData.trabajosSeleccionados.length > 0 && (
-        <div className="mt-6 p-4 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-600 dark:text-slate-300">
-              Trabajos seleccionados:
-            </span>
-            <span className="font-semibold text-slate-900 dark:text-white">
-              {formData.trabajosSeleccionados.length} de {CATALOGO_TRABAJOS.length}
-            </span>
-          </div>
-        </div>
-      )}
     </Card>
   );
 };
 
 // Paso 4: Cálculo de presupuesto
 const StepCalculo = ({ formData }) => {
-  if (!formData.presupuesto) {
-    return (
-      <Card padding="lg">
-        <div className="text-center py-12">
-          <Loading text="Calculando presupuesto..." />
-        </div>
-      </Card>
-    );
-  }
-
   const { presupuesto } = formData;
+  if (!presupuesto) return null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Desglose de trabajos */}
-      <Card title="Desglose de Trabajos" className="lg:col-span-2">
+      <Card title="Mano de obra" className="lg:col-span-2">
+        {presupuesto.faltantes.length > 0 && (
+          <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 text-sm">
+            Falta el precio por m² de: <strong>{presupuesto.faltantes.join(', ')}</strong>. Cargalo en{' '}
+            <Link to="/configuracion" className="underline font-semibold">Configuración</Link> para calcular el total.
+          </div>
+        )}
         <div className="space-y-3">
-          {presupuesto.detalleTrabajos.map((trabajo, idx) => (
-            <div 
-              key={idx}
-              className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl"
-            >
-              <div className="flex items-center gap-3">
-                <div 
-                  className="w-3 h-3 rounded"
-                  style={{ backgroundColor: trabajo.color }}
-                />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {formatearMoneda(trabajo.precioM2)}/m² × {formData.superficie}m²
-                    {trabajo.cantidadMaterial && ` • ${trabajo.cantidadMaterial} unidades`}
-                  </p>
-                </div>
+          {presupuesto.detalleTrabajos.map((trabajo) => (
+            <div key={trabajo.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
+              <div>
+                <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatearMoneda(trabajo.precioM2)} por m² × {formatearSuperficie(presupuesto.superficie)}
+                </p>
               </div>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {formatearMoneda(trabajo.costoFinal)}
-              </span>
+              <span className="font-semibold text-slate-900 dark:text-white">{formatearMoneda(trabajo.costoFinal)}</span>
             </div>
           ))}
         </div>
+        <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+          Materiales no incluidos: se cargan aparte. Los precios por m² son para techos vírgenes.
+        </p>
       </Card>
 
-      {/* Resumen financiero */}
       <Card title="Resumen">
         <div className="space-y-3">
           <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Subtotal Trabajos</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.subtotalTrabajos)}</span>
+            <span className="text-slate-500 dark:text-slate-400">Mano de obra</span>
+            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.manoDeObra)}</span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Mano de Obra</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.costoManoObra)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Subtotal</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.subtotal)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Margen ({presupuesto.margen.porcentaje}%)</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.margen.monto)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">IVA ({presupuesto.iva.porcentaje}%)</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.iva.monto)}</span>
-          </div>
-          
-          <div className="border-t border-slate-200 dark:border-slate-700 pt-3 mt-3">
-            <div className="flex justify-between">
-              <span className="font-semibold text-slate-900 dark:text-white">Total</span>
-              <span className="text-xl font-bold text-primary-600 dark:text-primary-400">
-                {formatearMoneda(presupuesto.total)}
-              </span>
+          {presupuesto.iva && (
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 dark:text-slate-400">IVA ({presupuesto.iva.porcentaje}%)</span>
+              <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.iva.monto)}</span>
             </div>
+          )}
+          <div className="border-t border-slate-200 dark:border-slate-700 pt-3 mt-3 flex justify-between">
+            <span className="font-semibold text-slate-900 dark:text-white">Total</span>
+            <span className="text-xl font-bold text-primary-600 dark:text-primary-400">{formatearMoneda(presupuesto.total)}</span>
           </div>
-          
-          <div className="pt-4 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Tiempo estimado</span>
-              <span className="font-medium text-slate-900 dark:text-white">{presupuesto.diasEstimados} días</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Garantía máxima</span>
-              <span className="font-medium text-slate-900 dark:text-white">{presupuesto.garantiaMaxima} años</span>
-            </div>
+          <div className="pt-4 space-y-1 text-sm">
+            <p className="text-slate-500 dark:text-slate-400">Garantía</p>
+            {presupuesto.detalleTrabajos.map((t) => (
+              <p key={t.id} className="text-slate-900 dark:text-white">{t.nombre}: {textoGarantia(t.garantia)}</p>
+            ))}
           </div>
         </div>
       </Card>
@@ -879,15 +818,15 @@ const StepResumen = ({ formData }) => {
       </Card>
 
       {/* Trabajos y presupuesto */}
-      <Card title="Trabajos y Presupuesto">
+      <Card title="Sistema y presupuesto">
         <div className="space-y-4">
           <div>
             <h4 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Trabajos Seleccionados ({formData.trabajosSeleccionados.length})
+              Sistemas elegidos ({formData.trabajosSeleccionados.length})
             </h4>
             <div className="flex flex-wrap gap-2">
               {formData.trabajosSeleccionados.map(id => {
-                const trabajo = CATALOGO_TRABAJOS.find(t => t.id === id);
+                const trabajo = SISTEMAS.find(t => t.id === id);
                 return trabajo ? (
                   <span 
                     key={id}
@@ -903,21 +842,10 @@ const StepResumen = ({ formData }) => {
           
           {formData.presupuesto && (
             <>
-              <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
-                <div className="flex justify-between mb-2">
-                  <span className="text-slate-600 dark:text-slate-300">Tiempo estimado</span>
-                  <span className="font-medium text-slate-900 dark:text-white">{formData.presupuesto.diasEstimados} días</span>
-                </div>
-                <div className="flex justify-between mb-2">
-                  <span className="text-slate-600 dark:text-slate-300">Garantía</span>
-                  <span className="font-medium text-slate-900 dark:text-white">{formData.presupuesto.garantiaMaxima} años</span>
-                </div>
-              </div>
-              
               <div className="p-4 bg-gradient-to-r from-primary-500 to-primary-700 rounded-xl text-white">
-                <p className="text-sm opacity-80">Presupuesto Total</p>
+                <p className="text-sm opacity-80">Total de mano de obra</p>
                 <p className="text-3xl font-bold">{formatearMoneda(formData.presupuesto.total)}</p>
-                <p className="text-sm opacity-80 mt-1">IVA incluido</p>
+                <p className="text-sm opacity-80 mt-1">{formData.presupuesto.iva ? `Con IVA ${formData.presupuesto.iva.porcentaje}%` : 'Materiales no incluidos'}</p>
               </div>
             </>
           )}

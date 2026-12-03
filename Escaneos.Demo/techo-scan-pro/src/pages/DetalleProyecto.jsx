@@ -5,9 +5,10 @@ import L from 'leaflet';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Select, StatusBadge, Modal, Loading } from '../components';
 import { 
-  CATALOGO_TRABAJOS, 
+  SISTEMAS,
   TIPOS_TECHO, 
   CONDICIONES_TECHO,
+  textoGarantia,
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
@@ -123,7 +124,7 @@ const Roof2D = ({ largo, ancho, trabajos }) => {
     if (trabajos && trabajos.length > 0) {
       ctx.font = '10px Inter, sans-serif';
       trabajos.slice(0, 3).forEach((trabajo, i) => {
-        const info = CATALOGO_TRABAJOS.find(t => t.id === trabajo);
+        const info = SISTEMAS.find(t => t.id === trabajo);
         if (info) {
           ctx.fillStyle = info.color;
           ctx.fillRect(startX + 10, startY + 10 + i * 20, 10, 10);
@@ -235,18 +236,20 @@ const DetalleProyecto = () => {
       doc.setFontSize(14);
       doc.text('Resumen del Presupuesto', 20, yPos + 18);
       doc.setFontSize(11);
-      doc.text(`Subtotal Trabajos: ${formatearMoneda(proyecto.presupuesto?.subtotalTrabajos || 0)}`, 25, yPos + 28);
-      doc.text(`Mano de Obra: ${formatearMoneda(proyecto.presupuesto?.costoManoObra || 0)}`, 25, yPos + 35);
-      doc.text(`IVA (${proyecto.presupuesto?.iva?.porcentaje || 16}%): ${formatearMoneda(proyecto.presupuesto?.iva?.monto || 0)}`, 25, yPos + 42);
+      doc.text(`Mano de obra: ${formatearMoneda(proyecto.presupuesto?.manoDeObra)}`, 25, yPos + 28);
+      if (proyecto.presupuesto?.iva) {
+        doc.text(`IVA (${proyecto.presupuesto.iva.porcentaje}%): ${formatearMoneda(proyecto.presupuesto.iva.monto)}`, 25, yPos + 35);
+      }
+      doc.text('Materiales no incluidos.', 25, yPos + 42);
       doc.setFontSize(14);
       doc.setTextColor(37, 99, 235);
-      doc.text(`TOTAL: ${formatearMoneda(proyecto.presupuesto?.total || 0)}`, 120, yPos + 42);
+      doc.text(`TOTAL: ${formatearMoneda(proyecto.presupuesto?.total)}`, 120, yPos + 42);
       
       // Footer
       doc.setTextColor(128, 128, 128);
       doc.setFontSize(9);
       doc.text(`Generado el ${new Date().toLocaleDateString('es-AR')}`, 20, 280);
-      doc.text(`Tiempo estimado: ${proyecto.presupuesto?.diasEstimados || 'N/A'} días | Garantía: ${proyecto.presupuesto?.garantiaMaxima || 'N/A'} años`, 20, 287);
+      doc.text(`Garantía: ${(proyecto.presupuesto?.detalleTrabajos || []).map(t => `${t.nombre}: ${textoGarantia(t.garantia)}`).join(' · ')}`, 20, 287, { maxWidth: 170 });
       
       doc.save(`presupuesto_${proyecto.cliente?.nombre?.replace(/\s+/g, '_') || 'proyecto'}_${id}.pdf`);
       showToast('PDF generado correctamente', 'success');
@@ -368,19 +371,15 @@ const DetalleProyecto = () => {
           {/* Presupuesto resumen */}
           <Card className="bg-gradient-to-br from-primary-600 to-primary-800 border-0">
             <div className="text-white">
-              <p className="text-sm opacity-80">Presupuesto Total</p>
+              <p className="text-sm opacity-80">Total de mano de obra</p>
               <p className="text-3xl font-bold mt-1">
-                {formatearMoneda(proyecto.presupuesto?.total || 0)}
+                {formatearMoneda(proyecto.presupuesto?.total)}
               </p>
-              <div className="mt-4 pt-4 border-t border-white/20 grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="opacity-70">Tiempo</p>
-                  <p className="font-semibold">{proyecto.presupuesto?.diasEstimados || 0} días</p>
-                </div>
-                <div>
-                  <p className="opacity-70">Garantía</p>
-                  <p className="font-semibold">{proyecto.presupuesto?.garantiaMaxima || 0} años</p>
-                </div>
+              <div className="mt-4 pt-4 border-t border-white/20 text-sm space-y-1">
+                <p className="opacity-70">Garantía</p>
+                {(proyecto.presupuesto?.detalleTrabajos || []).map(t => (
+                  <p key={t.id} className="font-semibold">{t.nombre}: {textoGarantia(t.garantia)}</p>
+                ))}
               </div>
             </div>
           </Card>
@@ -438,7 +437,7 @@ const DetalleProyecto = () => {
                   <div>
                     <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatearMoneda(trabajo.precioM2)}/m² × {proyecto.superficie}m²
+                      {formatearMoneda(trabajo.precioM2)} por m² × {formatearSuperficie(proyecto.superficie)}
                     </p>
                   </div>
                 </div>

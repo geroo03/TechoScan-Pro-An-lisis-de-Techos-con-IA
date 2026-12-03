@@ -1,197 +1,98 @@
-// Servicio de cálculos para presupuestos de impermeabilización
+// Cálculos del presupuesto de AquaTech: funciones puras, sin datos inventados.
+// Fuente de los sistemas y garantías: docs/aquatech/01-contexto-negocio.md.
 
-// Catálogo de trabajos disponibles
-export const CATALOGO_TRABAJOS = [
-  {
-    id: 'impermeabilizacion_acrilica',
-    nombre: 'Impermeabilización Acrílica',
-    descripcion: 'Aplicación de impermeabilizante acrílico de alta calidad',
-    precioM2: 85,
-    rendimiento: 4, // litros por m²
-    duracion: 5, // años de garantía
-    color: '#3b82f6'
-  },
-  {
-    id: 'impermeabilizacion_asfaltica',
-    nombre: 'Impermeabilización Asfáltica',
-    descripcion: 'Sistema asfáltico de alta resistencia',
-    precioM2: 120,
-    rendimiento: 5,
-    duracion: 8,
-    color: '#1e3a8a'
-  },
-  {
-    id: 'membrana_pvc',
-    nombre: 'Membrana de PVC',
-    descripcion: 'Instalación de membrana sintética de PVC',
-    precioM2: 180,
-    rendimiento: 1.1, // metros lineales por m²
-    duracion: 15,
-    color: '#7c3aed'
-  },
-  {
-    id: 'membrana_tpo',
-    nombre: 'Membrana TPO',
-    descripcion: 'Membrana termoplástica de poliolefina',
-    precioM2: 200,
-    rendimiento: 1.1,
-    duracion: 20,
-    color: '#6366f1'
-  },
-  {
-    id: 'sellado_grietas',
-    nombre: 'Sellado de Grietas',
-    descripcion: 'Reparación y sellado de grietas existentes',
-    precioM2: 45,
-    rendimiento: 0.5, // kg de sellador por m²
-    duracion: 3,
-    color: '#f59e0b'
-  },
-  {
-    id: 'pintura_reflectiva',
-    nombre: 'Pintura Reflectiva',
-    descripcion: 'Pintura térmica reflectiva para reducir temperatura',
-    precioM2: 55,
-    rendimiento: 0.3, // litros por m²
-    duracion: 4,
-    color: '#10b981'
-  },
-  {
-    id: 'malla_refuerzo',
-    nombre: 'Malla de Refuerzo',
-    descripcion: 'Instalación de malla de fibra de vidrio',
-    precioM2: 35,
-    rendimiento: 1.1, // m² de malla por m²
-    duracion: 10,
-    color: '#64748b'
-  },
-  {
-    id: 'poliuretano_proyectado',
-    nombre: 'Poliuretano Proyectado',
-    descripcion: 'Espuma de poliuretano proyectada in situ',
-    precioM2: 250,
-    rendimiento: 3, // kg por m²
-    duracion: 25,
-    color: '#ec4899'
-  },
-  {
-    id: 'limpieza_preparacion',
-    nombre: 'Limpieza y Preparación',
-    descripcion: 'Limpieza profunda y preparación de superficie',
-    precioM2: 25,
-    rendimiento: null,
-    duracion: null,
-    color: '#94a3b8'
-  },
-  {
-    id: 'reparacion_estructural',
-    nombre: 'Reparación Estructural',
-    descripcion: 'Reparación de daños estructurales menores',
-    precioM2: 150,
-    rendimiento: null,
-    duracion: 10,
-    color: '#ef4444'
-  },
-  {
-    id: 'drenaje_instalacion',
-    nombre: 'Sistema de Drenaje',
-    descripcion: 'Instalación de sistema de drenaje pluvial',
-    precioM2: 95,
-    rendimiento: null,
-    duracion: 15,
-    color: '#0ea5e9'
-  },
-  {
-    id: 'aislamiento_termico',
-    nombre: 'Aislamiento Térmico',
-    descripcion: 'Instalación de aislante térmico',
-    precioM2: 110,
-    rendimiento: 1, // m² de aislante por m²
-    duracion: 20,
-    color: '#f97316'
-  }
+/**
+ * Sistemas que hace AquaTech, con su garantía escrita (años; min = max cuando es un valor fijo).
+ * precioInicial: pesos por m² de mano de obra para techos vírgenes (precios publicados el 27/11/2026
+ * en aquatechsolutions.com.ar). Es solo el valor con el que arranca Configuración: Martín lo edita.
+ * null = sin precio: la app no calcula un total hasta que se cargue.
+ */
+export const SISTEMAS = [
+  { id: 'pintura', nombre: 'Pintura', garantia: { min: 2, max: 2 }, precioInicial: 10000, color: '#64748b' },
+  { id: 'pintura_geotextil', nombre: 'Pintura y geotextil', garantia: null, precioInicial: 15000, color: '#0f766e' },
+  { id: 'membrana_aluminio', nombre: 'Membrana asfáltica con aluminio', garantia: { min: 5, max: 5 }, precioInicial: 17000, color: '#475569' },
+  { id: 'membrana_geotextil', nombre: 'Membrana asfáltica con geotextil y pintura', garantia: { min: 10, max: 10 }, precioInicial: 20000, color: '#1e293b' },
+  { id: 'membrana_cementicia', nombre: 'Membrana cementicia flexible', garantia: { min: 15, max: 25 }, precioInicial: null, color: '#7c3aed' },
+  { id: 'capa_aisladora', nombre: 'Inyección de capa aisladora (humedad de cimientos)', garantia: { min: 10, max: 15 }, precioInicial: null, color: '#b45309' },
+  { id: 'piletas', nombre: 'Impermeabilización cementicia de piletas', garantia: { min: 25, max: 25 }, precioInicial: null, color: '#0369a1' },
 ];
 
-// Tipos de techo
+export const buscarSistema = (id) => SISTEMAS.find((s) => s.id === id) || null;
+
+/** "2 años", "15 a 25 años" o "Según el sistema" si no hay garantía cargada */
+export const textoGarantia = (garantia) => {
+  if (!garantia) return 'Según el sistema';
+  return garantia.min === garantia.max ? `${garantia.min} años` : `${garantia.min} a ${garantia.max} años`;
+};
+
+/** Precios iniciales para Configuración: { [idSistema]: número | null } */
+export const preciosIniciales = () => Object.fromEntries(SISTEMAS.map((s) => [s.id, s.precioInicial]));
+
+/** Precio por m² cargado en Configuración (null si falta o no es un número positivo) */
+export const precioDe = (config, id) => {
+  const valor = config?.precios?.sistemas?.[id];
+  return typeof valor === 'number' && Number.isFinite(valor) && valor > 0 ? valor : null;
+};
+
+// Tipos de techo y estado: solo descriptivos, no cambian el precio (no hay factores confirmados).
 export const TIPOS_TECHO = [
-  { id: 'losa', nombre: 'Losa de Concreto', icono: 'LC', factorDificultad: 1.0 },
-  { id: 'chapa', nombre: 'Chapa Metálica', icono: 'CM', factorDificultad: 1.2 },
-  { id: 'teja', nombre: 'Teja (Barro/Cemento)', icono: 'TJ', factorDificultad: 1.5 },
-  { id: 'fibrocemento', nombre: 'Fibrocemento', icono: 'FC', factorDificultad: 1.3 },
-  { id: 'madera', nombre: 'Madera', icono: 'MD', factorDificultad: 1.4 },
-  { id: 'membrana_existente', nombre: 'Membrana Existente', icono: 'ME', factorDificultad: 1.1 }
+  { id: 'losa', nombre: 'Losa de hormigón', icono: 'LH' },
+  { id: 'chapa', nombre: 'Chapa', icono: 'CH' },
+  { id: 'teja', nombre: 'Teja', icono: 'TJ' },
+  { id: 'fibrocemento', nombre: 'Fibrocemento', icono: 'FC' },
+  { id: 'madera', nombre: 'Madera', icono: 'MD' },
+  { id: 'membrana_existente', nombre: 'Con membrana existente', icono: 'ME' }
 ];
 
-// Condiciones del techo
 export const CONDICIONES_TECHO = [
-  { id: 'excelente', nombre: 'Excelente', descripcion: 'Sin daños visibles', factor: 0.9, color: '#10b981' },
-  { id: 'bueno', nombre: 'Bueno', descripcion: 'Mínimo desgaste', factor: 1.0, color: '#22c55e' },
-  { id: 'regular', nombre: 'Regular', descripcion: 'Desgaste moderado', factor: 1.15, color: '#f59e0b' },
-  { id: 'malo', nombre: 'Malo', descripcion: 'Daños visibles', factor: 1.3, color: '#f97316' },
-  { id: 'critico', nombre: 'Crítico', descripcion: 'Requiere reparación urgente', factor: 1.5, color: '#ef4444' }
+  { id: 'excelente', nombre: 'Muy bueno', descripcion: 'Sin daños visibles', color: '#10b981' },
+  { id: 'bueno', nombre: 'Bueno', descripcion: 'Desgaste mínimo', color: '#22c55e' },
+  { id: 'regular', nombre: 'Regular', descripcion: 'Desgaste moderado', color: '#f59e0b' },
+  { id: 'malo', nombre: 'Malo', descripcion: 'Daños visibles', color: '#f97316' },
+  { id: 'critico', nombre: 'Crítico', descripcion: 'Necesita reparación urgente', color: '#ef4444' }
 ];
 
-// Calcular presupuesto
-export const calcularPresupuesto = (datos) => {
-  const { superficie, tipoTecho, condicion, trabajosSeleccionados, config } = datos;
-  
-  const tipoInfo = TIPOS_TECHO.find(t => t.id === tipoTecho) || TIPOS_TECHO[0];
-  const condicionInfo = CONDICIONES_TECHO.find(c => c.id === condicion) || CONDICIONES_TECHO[1];
-  
-  const precioManoObra = config?.precios?.manoDeObra || 150;
-  const margen = config?.precios?.margen || 20;
-  const iva = config?.precios?.iva || 16;
-  
-  // Calcular cada trabajo
-  const detalleTrabajos = trabajosSeleccionados.map(trabajoId => {
-    const trabajo = CATALOGO_TRABAJOS.find(t => t.id === trabajoId);
-    if (!trabajo) return null;
-    
-    const costoBase = trabajo.precioM2 * superficie;
-    const costoConDificultad = costoBase * tipoInfo.factorDificultad;
-    const costoConCondicion = costoConDificultad * condicionInfo.factor;
-    
-    // Cálculo de materiales (simulado)
-    const cantidadMaterial = trabajo.rendimiento 
-      ? Math.ceil(superficie * trabajo.rendimiento * 1.1) // 10% extra
-      : null;
-    
-    return {
-      ...trabajo,
-      costoBase,
-      costoFinal: Math.round(costoConCondicion),
-      cantidadMaterial,
-      tiempoEstimado: Math.ceil(superficie / 50) // días estimados
-    };
-  }).filter(Boolean);
-  
-  // Totales
-  const subtotalTrabajos = detalleTrabajos.reduce((acc, t) => acc + t.costoFinal, 0);
-  const costoManoObra = Math.round(superficie * precioManoObra * tipoInfo.factorDificultad);
-  const subtotal = subtotalTrabajos + costoManoObra;
-  const montoMargen = Math.round(subtotal * (margen / 100));
-  const subtotalConMargen = subtotal + montoMargen;
-  const montoIva = Math.round(subtotalConMargen * (iva / 100));
-  const total = subtotalConMargen + montoIva;
-  
-  // Tiempo total estimado
-  const diasEstimados = Math.max(
-    1,
-    Math.ceil(superficie / 30) + (condicionInfo.factor > 1.2 ? 2 : 0)
-  );
-  
+/**
+ * Presupuesto de mano de obra: precio por m² de cada sistema × superficie.
+ * - Sin factores de dificultad ni margen de ganancia: el precio por m² ya es el de Martín.
+ * - Materiales: no se calculan (no hay rendimientos confirmados); se cargan aparte.
+ * - IVA: solo si en Configuración hay un porcentaje cargado (depende de la condición fiscal).
+ * - Si falta el precio de algún sistema, `faltantes` los nombra y los totales quedan en null.
+ */
+export const calcularPresupuesto = ({ superficie, trabajosSeleccionados = [], config }) => {
+  const m2 = Number(superficie) > 0 ? Number(superficie) : 0;
+  const detalleTrabajos = trabajosSeleccionados
+    .map((id) => {
+      const sistema = buscarSistema(id);
+      if (!sistema) return null;
+      const precioM2 = precioDe(config, id);
+      return {
+        id: sistema.id,
+        nombre: sistema.nombre,
+        color: sistema.color,
+        garantia: sistema.garantia,
+        precioM2,
+        costoFinal: precioM2 === null ? null : Math.round(precioM2 * m2),
+      };
+    })
+    .filter(Boolean);
+
+  const faltantes = detalleTrabajos.filter((t) => t.precioM2 === null).map((t) => t.nombre);
+  const completo = detalleTrabajos.length > 0 && faltantes.length === 0 && m2 > 0;
+  const manoDeObra = completo ? detalleTrabajos.reduce((acc, t) => acc + t.costoFinal, 0) : null;
+
+  const pctIva = Number(config?.fiscal?.ivaPorcentaje);
+  const aplicaIva = Number.isFinite(pctIva) && pctIva > 0;
+  const montoIva = completo && aplicaIva ? Math.round((manoDeObra * pctIva) / 100) : 0;
+
   return {
+    superficie: m2,
     detalleTrabajos,
-    subtotalTrabajos,
-    costoManoObra,
-    subtotal,
-    margen: { porcentaje: margen, monto: montoMargen },
-    iva: { porcentaje: iva, monto: montoIva },
-    total,
-    diasEstimados,
-    factorDificultad: tipoInfo.factorDificultad,
-    factorCondicion: condicionInfo.factor,
-    garantiaMaxima: Math.max(...detalleTrabajos.map(t => t.duracion || 0))
+    faltantes,
+    completo,
+    manoDeObra,
+    iva: aplicaIva ? { porcentaje: pctIva, monto: completo ? montoIva : null } : null,
+    total: completo ? manoDeObra + montoIva : null,
   };
 };
 
