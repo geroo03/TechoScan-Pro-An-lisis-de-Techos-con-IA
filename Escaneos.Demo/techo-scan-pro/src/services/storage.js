@@ -1,9 +1,18 @@
-// Servicio de almacenamiento en LocalStorage para TechoScan Pro
+// Servicio de almacenamiento en LocalStorage
+import { preciosIniciales } from './calculations';
+import { armarCSV } from './csv';
 
 const STORAGE_KEYS = {
   PROYECTOS: 'techoscan_proyectos',
   CONFIGURACION: 'techoscan_config',
   DARK_MODE: 'techoscan_darkMode'
+};
+
+/** Error de guardado (casi siempre: el almacenamiento del navegador se llenó). */
+export const MENSAJE_GUARDADO =
+  'No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado. Exportá un respaldo y borrá proyectos viejos o fotos.';
+const guardarOFallar = (ok) => {
+  if (!ok) throw new Error(MENSAJE_GUARDADO);
 };
 
 // Proyectos/Escaneos
@@ -36,7 +45,7 @@ export const addProyecto = (proyecto) => {
     estado: 'pendiente'
   };
   proyectos.unshift(nuevoProyecto);
-  saveProyectos(proyectos);
+  guardarOFallar(saveProyectos(proyectos));
   return nuevoProyecto;
 };
 
@@ -45,7 +54,7 @@ export const updateProyecto = (id, datos) => {
   const index = proyectos.findIndex(p => p.id === id);
   if (index !== -1) {
     proyectos[index] = { ...proyectos[index], ...datos, fechaActualizacion: new Date().toISOString() };
-    saveProyectos(proyectos);
+    guardarOFallar(saveProyectos(proyectos));
     return proyectos[index];
   }
   return null;
@@ -54,7 +63,7 @@ export const updateProyecto = (id, datos) => {
 export const deleteProyecto = (id) => {
   const proyectos = getProyectos();
   const filtrados = proyectos.filter(p => p.id !== id);
-  saveProyectos(filtrados);
+  guardarOFallar(saveProyectos(filtrados));
   return true;
 };
 
@@ -64,30 +73,57 @@ export const getProyectoById = (id) => {
 };
 
 // Configuración
+export const configuracionPorDefecto = () => ({
+  // Datos reales de AquaTech (docs/aquatech/01-contexto-negocio.md). La dirección no se muestra.
+  empresa: {
+    nombre: 'AquaTech Solutions',
+    responsable: 'Martín Emiliano Nieto',
+    direccion: '',
+    telefono: '351 613-4658',
+    email: 'aquatech.cba@gmail.com',
+    web: 'aquatechsolutions.com.ar',
+    instagram: '@aqua.tech.solutions',
+    logo: '/logo-negro.png'
+  },
+  // Lo define el contador: sin valores por defecto. Sin porcentaje, no se suma IVA.
+  fiscal: {
+    condicion: '',
+    ivaPorcentaje: null
+  },
+  precios: {
+    sistemas: preciosIniciales() // pesos por m², editables; null = sin precio
+  },
+  notificaciones: {
+    email: true,
+    push: false
+  }
+});
+
+/** Lo guardado pisa los valores por defecto, sección por sección (así los campos nuevos aparecen). */
+export const combinarConfiguracion = (guardada) => {
+  const base = configuracionPorDefecto();
+  if (!guardada || typeof guardada !== 'object') return base;
+  const resultado = { ...base };
+  for (const seccion of Object.keys(base)) {
+    resultado[seccion] = { ...base[seccion], ...(guardada[seccion] || {}) };
+  }
+  resultado.precios.sistemas = { ...base.precios.sistemas, ...(guardada.precios?.sistemas || {}) };
+  // Datos de ejemplo de la demo anterior: se reemplazan por los de AquaTech
+  if (guardada.empresa?.nombre === 'TechoScan Pro') resultado.empresa = base.empresa;
+  // Restos de la versión anterior que ya no se usan (mano de obra aparte, margen de ganancia, IVA 16%)
+  delete resultado.precios.manoDeObra;
+  delete resultado.precios.margen;
+  delete resultado.precios.iva;
+  return resultado;
+};
+
 export const getConfiguracion = () => {
   try {
     const data = localStorage.getItem(STORAGE_KEYS.CONFIGURACION);
-    return data ? JSON.parse(data) : {
-      empresa: {
-        nombre: 'TechoScan Pro',
-        direccion: 'Av. Principal #123, Ciudad',
-        telefono: '+1 234 567 890',
-        email: 'contacto@techoscanpro.com',
-        logo: null
-      },
-      precios: {
-        manoDeObra: 150, // por m²
-        margen: 20, // porcentaje
-        iva: 16 // porcentaje
-      },
-      notificaciones: {
-        email: true,
-        push: false
-      }
-    };
+    return combinarConfiguracion(data ? JSON.parse(data) : null);
   } catch (error) {
     console.error('Error al leer configuración:', error);
-    return null;
+    return configuracionPorDefecto();
   }
 };
 
@@ -157,8 +193,8 @@ export const exportProyectosCSV = () => {
     'Tipo de Techo',
     'Superficie (m²)',
     'Estado',
-    'Trabajos',
-    'Presupuesto Total',
+    'Sistemas',
+    'Total (ARS)',
     'Fecha Creación'
   ];
   
@@ -169,14 +205,39 @@ export const exportProyectosCSV = () => {
     p.techo?.tipo || '',
     p.superficie || 0,
     p.estado,
-    (p.trabajos || []).map(t => t.nombre).join('; '),
-    p.presupuesto?.total || 0,
-    p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-ES') : ''
+    (p.presupuesto?.detalleTrabajos || []).map(t => t.nombre).join('; '),
+    p.presupuesto?.total ?? '',
+    p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-AR') : ''
   ]);
   
-  const csvContent = [headers, ...rows]
-    .map(row => row.map(cell => `"${cell}"`).join(','))
-    .join('\n');
-  
-  return csvContent;
+  return armarCSV([headers, ...rows]);
+};
+
+// Respaldo completo (proyectos + configuración) para guardar fuera del navegador o pasar a otro equipo
+const APP_RESPALDO = 'aquatech-medidor';
+
+export const armarRespaldo = (proyectos, configuracion) =>
+  JSON.stringify({ app: APP_RESPALDO, version: 1, fecha: new Date().toISOString(), proyectos, configuracion }, null, 2);
+
+/**
+ * Lee un respaldo y lo combina con lo que ya hay: los proyectos del archivo pisan a los que tienen
+ * el mismo id y el resto se conserva. Tira un error con un mensaje claro si el archivo no sirve.
+ */
+export const leerRespaldo = (texto, proyectosActuales = []) => {
+  let datos;
+  try {
+    datos = JSON.parse(texto);
+  } catch {
+    throw new Error('El archivo no es un respaldo válido (no es JSON).');
+  }
+  if (datos?.app !== APP_RESPALDO || !Array.isArray(datos.proyectos)) {
+    throw new Error('El archivo no es un respaldo de esta app.');
+  }
+  const importados = datos.proyectos.filter((p) => p && typeof p.id === 'string');
+  const ids = new Set(importados.map((p) => p.id));
+  return {
+    proyectos: [...importados, ...proyectosActuales.filter((p) => !ids.has(p.id))],
+    configuracion: datos.configuracion ? combinarConfiguracion(datos.configuracion) : null,
+    cantidad: importados.length,
+  };
 };

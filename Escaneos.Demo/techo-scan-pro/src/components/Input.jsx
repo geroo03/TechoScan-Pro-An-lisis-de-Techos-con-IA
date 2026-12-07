@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 const Input = ({
   label,
@@ -15,10 +15,14 @@ const Input = ({
   inputClassName = '',
   ...props
 }) => {
+  // La etiqueta y la ayuda quedan vinculadas al campo (lectores de pantalla y toque en la etiqueta)
+  const autoId = useId();
+  const id = props.id || autoId;
+  const ayudaId = error || helperText ? `${id}-ayuda` : undefined;
   return (
     <div className={`space-y-1 ${className}`}>
       {label && (
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label htmlFor={id} className="block text-sm font-medium text-slate-700 dark:text-slate-300">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
@@ -32,6 +36,9 @@ const Input = ({
         )}
         
         <input
+          id={id}
+          aria-describedby={ayudaId}
+          aria-invalid={error ? true : undefined}
           type={type}
           value={value}
           onChange={onChange}
@@ -57,7 +64,7 @@ const Input = ({
       </div>
       
       {(error || helperText) && (
-        <p className={`text-sm ${error ? 'text-red-500' : 'text-slate-500 dark:text-slate-400'}`}>
+        <p id={ayudaId} className={`text-sm ${error ? 'text-red-500' : 'text-slate-500 dark:text-slate-400'}`}>
           {error || helperText}
         </p>
       )}

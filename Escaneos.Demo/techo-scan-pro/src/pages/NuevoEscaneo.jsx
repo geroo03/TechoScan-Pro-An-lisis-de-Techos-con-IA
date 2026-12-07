@@ -1,16 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input, Select, Stepper, Loading } from '../components';
 import { 
-  CATALOGO_TRABAJOS, 
+  SISTEMAS,
   TIPOS_TECHO, 
   CONDICIONES_TECHO, 
   calcularPresupuesto,
+  precioDe,
+  textoGarantia,
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
-import { analizarImagenTecho, chatConBALO } from '../services/aiService';
+import { comprimirImagen } from '../services/imagenes';
 
 // Iconos inline
 const CameraIcon = ({ className }) => (
@@ -44,16 +46,10 @@ const ArrowRightIcon = ({ className }) => (
   </svg>
 );
 
-const SparklesIcon = ({ className }) => (
-  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-  </svg>
-);
-
 const STEPS = [
-  { id: 'escaneo', title: 'Escaneo', subtitle: 'Imagen del techo' },
+  { id: 'escaneo', title: 'Foto', subtitle: 'Imagen del techo (opcional)' },
   { id: 'datos', title: 'Datos', subtitle: 'Información del techo' },
-  { id: 'trabajos', title: 'Trabajos', subtitle: 'Seleccionar servicios' },
+  { id: 'trabajos', title: 'Sistema', subtitle: 'Qué se hace' },
   { id: 'calculo', title: 'Cálculo', subtitle: 'Presupuesto' },
   { id: 'resumen', title: 'Resumen', subtitle: 'Confirmar' }
 ];
@@ -66,18 +62,16 @@ const NuevoEscaneo = () => {
   
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [analizando, setAnalizando] = useState(false);
   
   // Datos del formulario
   const [formData, setFormData] = useState({
     // Paso 1: Escaneo
     imagen: null,
     imagenPreview: null,
-    analisisIA: null,
     
     // Paso 2: Datos del techo
     cliente: { nombre: '', telefono: '', email: '' },
-    ubicacion: { direccion: '', ciudad: '', codigoPostal: '', lat: 19.4326, lng: -99.1332 },
+    ubicacion: { direccion: '', ciudad: 'Córdoba', codigoPostal: '', lat: -31.4201, lng: -64.1888 },
     techo: { tipo: 'losa', condicion: 'bueno' },
     superficie: 100,
     dimensiones: { largo: 10, ancho: 10 },
@@ -91,56 +85,26 @@ const NuevoEscaneo = () => {
 
   // Calcular presupuesto cuando cambian los datos relevantes
   useEffect(() => {
-    if (formData.trabajosSeleccionados.length > 0 && formData.superficie > 0) {
-      const presupuesto = calcularPresupuesto({
-        superficie: formData.superficie,
-        tipoTecho: formData.techo.tipo,
-        condicion: formData.techo.condicion,
-        trabajosSeleccionados: formData.trabajosSeleccionados,
-        config: configuracion
-      });
-      setFormData(prev => ({ ...prev, presupuesto }));
-    }
-  }, [formData.trabajosSeleccionados, formData.superficie, formData.techo, configuracion]);
+    const presupuesto = formData.trabajosSeleccionados.length > 0
+      ? calcularPresupuesto({
+          superficie: formData.superficie,
+          trabajosSeleccionados: formData.trabajosSeleccionados,
+          config: configuracion
+        })
+      : null;
+    setFormData(prev => ({ ...prev, presupuesto }));
+  }, [formData.trabajosSeleccionados, formData.superficie, configuracion]);
 
   // Manejar subida de imagen
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData(prev => ({
-          ...prev,
-          imagen: file,
-          imagenPreview: reader.result
-        }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  // Analizar imagen con IA
-  const handleAnalizarIA = async () => {
-    if (!formData.imagenPreview) {
-      showToast('Primero sube una imagen del techo', 'warning');
-      return;
-    }
-    
-    setAnalizando(true);
+    e.target.value = '';
+    if (!file) return;
     try {
-      const resultado = await analizarImagenTecho(formData.imagenPreview);
-      if (resultado.exito) {
-        setFormData(prev => ({
-          ...prev,
-          analisisIA: resultado.analisis,
-          techo: { ...prev.techo, condicion: resultado.analisis.condicionSugerida }
-        }));
-        showToast('Análisis completado', 'success');
-      }
+      const foto = await comprimirImagen(file);
+      setFormData(prev => ({ ...prev, imagen: foto, imagenPreview: foto }));
     } catch (error) {
-      showToast('Error al analizar imagen', 'error');
-    } finally {
-      setAnalizando(false);
+      showToast(error.message, 'error');
     }
   };
 
@@ -176,10 +140,10 @@ const NuevoEscaneo = () => {
     try {
       const proyecto = agregarProyecto({
         ...formData,
-        imagen: formData.imagenPreview // Guardar como base64
+        imagen: formData.imagenPreview // foto ya comprimida, como data URL
       });
-      showToast('Proyecto guardado exitosamente', 'success');
-      navigate(`/proyectos/${proyecto.id}`);
+      // Si no se pudo guardar, el aviso ya salió y los datos siguen en pantalla
+      if (proyecto) navigate(`/proyectos/${proyecto.id}`);
     } catch (error) {
       showToast('Error al guardar proyecto', 'error');
     } finally {
@@ -193,7 +157,7 @@ const NuevoEscaneo = () => {
       case 0: return true; // Imagen opcional
       case 1: return formData.cliente.nombre && formData.ubicacion.direccion && formData.superficie > 0;
       case 2: return formData.trabajosSeleccionados.length > 0;
-      case 3: return formData.presupuesto !== null;
+      case 3: return Boolean(formData.presupuesto?.completo); // sin precio no hay total
       case 4: return true;
       default: return true;
     }
@@ -208,13 +172,11 @@ const NuevoEscaneo = () => {
           setFormData={setFormData}
           fileInputRef={fileInputRef}
           handleImageUpload={handleImageUpload}
-          handleAnalizarIA={handleAnalizarIA}
-          analizando={analizando}
         />;
       case 1:
         return <StepDatos formData={formData} setFormData={setFormData} />;
       case 2:
-        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} />;
+        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} configuracion={configuracion} />;
       case 3:
         return <StepCalculo formData={formData} />;
       case 4:
@@ -303,13 +265,12 @@ const StopIcon = ({ className }) => (
 );
 
 // Paso 1: Escaneo de imagen
-const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, handleAnalizarIA, analizando }) => {
+const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload }) => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [modoCaptura, setModoCaptura] = useState('upload'); // 'upload' | 'camera'
   const [camaraActiva, setCamaraActiva] = useState(false);
   const [stream, setStream] = useState(null);
-  const [escaneando, setEscaneando] = useState(false);
 
   // Iniciar cámara
   const iniciarCamara = async () => {
@@ -360,27 +321,12 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
     ctx.drawImage(video, 0, 0);
     
     const imagenBase64 = canvas.toDataURL('image/jpeg', 0.9);
-    
-    setFormData(prev => ({
-      ...prev,
-      imagenPreview: imagenBase64,
-      imagen: imagenBase64
-    }));
-    
     detenerCamara();
     setModoCaptura('upload');
-  };
-
-  // Simular escaneo en tiempo real
-  const iniciarEscaneoTiempoReal = async () => {
-    setEscaneando(true);
-    
-    // Simular animación de escaneo por 3 segundos
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    
-    // Capturar y analizar
-    capturarFoto();
-    setEscaneando(false);
+    comprimirImagen(imagenBase64).then(
+      (foto) => setFormData(prev => ({ ...prev, imagenPreview: foto, imagen: foto })),
+      () => setFormData(prev => ({ ...prev, imagenPreview: imagenBase64, imagen: imagenBase64 }))
+    );
   };
 
   // Limpiar al desmontar
@@ -393,7 +339,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
   }, [stream]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="max-w-2xl">
       {/* Upload de imagen o Cámara */}
       <Card title="Imagen del Techo" icon={CameraIcon}>
         <div className="space-y-4">
@@ -408,7 +354,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
               }`}
             >
               <UploadIcon className="w-4 h-4" />
-              Subir Imagen
+              Subir foto
             </button>
             <button
               onClick={() => setModoCaptura('camera')}
@@ -419,7 +365,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
               }`}
             >
               <VideoIcon className="w-4 h-4" />
-              Cámara en Vivo
+              Usar la cámara
             </button>
           </div>
 
@@ -445,7 +391,8 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     className="w-full h-64 object-cover rounded-xl"
                   />
                   <button
-                    onClick={() => setFormData(prev => ({ ...prev, imagen: null, imagenPreview: null, analisisIA: null }))}
+                    onClick={() => setFormData(prev => ({ ...prev, imagen: null, imagenPreview: null }))}
+                    aria-label="Quitar la foto"
                     className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -460,34 +407,22 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                 >
                   <UploadIcon className="w-12 h-12 mx-auto text-slate-400 mb-4" />
                   <p className="text-slate-600 dark:text-slate-300 font-medium">
-                    Haz clic para subir una imagen
+                    Tocá para subir una foto del techo
                   </p>
                   <p className="text-sm text-slate-400 mt-1">
-                    JPG, PNG hasta 10MB
+                    Es opcional. Se achica antes de guardarla.
                   </p>
                 </div>
               )}
               
-              <div className="flex gap-3">
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  onClick={() => fileInputRef.current?.click()}
-                  icon={UploadIcon}
-                >
-                  Subir Imagen
-                </Button>
-                <Button
-                  variant="primary"
-                  fullWidth
-                  onClick={handleAnalizarIA}
-                  loading={analizando}
-                  disabled={!formData.imagenPreview}
-                  icon={SparklesIcon}
-                >
-                  Analizar con IA
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={() => fileInputRef.current?.click()}
+                icon={UploadIcon}
+              >
+                {formData.imagenPreview ? 'Cambiar foto' : 'Subir foto'}
+              </Button>
             </>
           )}
 
@@ -505,20 +440,8 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                       className="w-full h-64 object-cover rounded-xl bg-black"
                     />
                     
-                    {/* Overlay de escaneo */}
-                    {escaneando && (
-                      <div className="absolute inset-0 bg-black/30 rounded-xl flex items-center justify-center">
-                        <div className="text-center text-white">
-                          <div className="w-full h-1 bg-primary-500 absolute left-0 animate-scan opacity-70" />
-                          <SparklesIcon className="w-12 h-12 mx-auto mb-2 animate-pulse" />
-                          <p className="font-medium">Escaneando techo...</p>
-                          <p className="text-sm opacity-80">Detectando superficie y daños</p>
-                        </div>
-                      </div>
-                    )}
-                    
                     {/* Grid de ayuda */}
-                    {!escaneando && (
+                    {(
                       <div className="absolute inset-4 border-2 border-white/30 rounded-lg pointer-events-none">
                         <div className="absolute top-0 left-1/3 w-px h-full bg-white/20" />
                         <div className="absolute top-0 left-2/3 w-px h-full bg-white/20" />
@@ -532,7 +455,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     <VideoIcon className="w-16 h-16 text-slate-600 mb-4" />
                     <p className="text-slate-400 font-medium mb-2">Cámara no activa</p>
                     <p className="text-sm text-slate-500">
-                      Haz clic en "Iniciar Cámara" para capturar una imagen en tiempo real
+                      Tocá "Iniciar cámara" para sacar la foto
                     </p>
                   </div>
                 )}
@@ -546,7 +469,7 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                     onClick={iniciarCamara}
                     icon={VideoIcon}
                   >
-                    Iniciar Cámara
+                    Iniciar cámara
                   </Button>
                 ) : (
                   <>
@@ -558,108 +481,22 @@ const StepEscaneo = ({ formData, setFormData, fileInputRef, handleImageUpload, h
                       Detener
                     </Button>
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       fullWidth
                       onClick={capturarFoto}
                       icon={CameraIcon}
                     >
-                      Capturar Foto
-                    </Button>
-                    <Button
-                      variant="primary"
-                      fullWidth
-                      onClick={iniciarEscaneoTiempoReal}
-                      loading={escaneando}
-                      icon={SparklesIcon}
-                    >
-                      Escanear con IA
+                      Sacar foto
                     </Button>
                   </>
                 )}
               </div>
               
-              {camaraActiva && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-                  Apunta la cámara al techo. Usa "Escanear con IA" para análisis automático en tiempo real.
-                </p>
-              )}
             </>
           )}
         </div>
       </Card>
 
-      {/* Resultados del análisis */}
-      <Card title="Análisis de IA" icon={SparklesIcon}>
-        {analizando ? (
-          <Loading text="Analizando imagen..." />
-        ) : formData.analisisIA ? (
-          <div className="space-y-4">
-            {/* Resumen */}
-            <div className="p-4 bg-primary-50 dark:bg-primary-900/20 rounded-xl">
-              <div className="flex items-center gap-2 mb-2">
-                <SparklesIcon className="w-5 h-5 text-primary-600 dark:text-primary-400" />
-                <span className="font-semibold text-primary-600 dark:text-primary-400">
-                  Confianza: {formData.analisisIA.confianza}%
-                </span>
-              </div>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {formData.analisisIA.resumen}
-              </p>
-            </div>
-            
-            {/* Problemas detectados */}
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-2">
-                Problemas Detectados ({formData.analisisIA.problemas.length})
-              </h4>
-              <div className="space-y-2">
-                {formData.analisisIA.problemas.map((problema, idx) => (
-                  <div key={idx} className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg">
-                    <span className={`px-2 py-0.5 text-xs font-medium rounded ${
-                      problema.severidad === 'alta' ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' :
-                      problema.severidad === 'media' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                    }`}>
-                      {problema.severidad}
-                    </span>
-                    <div>
-                      <p className="text-sm font-medium text-slate-900 dark:text-white">{problema.descripcion}</p>
-                      <p className="text-xs text-slate-500">Área afectada: ~{problema.area}%</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            {/* Recomendaciones */}
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-2">Recomendaciones</h4>
-              <div className="space-y-2">
-                {formData.analisisIA.recomendaciones.map((rec, idx) => {
-                  const trabajo = CATALOGO_TRABAJOS.find(t => t.id === rec.trabajo);
-                  return (
-                    <div key={idx} className="flex items-center gap-2 text-sm">
-                      <span className={`w-2 h-2 rounded-full ${
-                        rec.prioridad === 'alta' ? 'bg-red-500' : 'bg-amber-500'
-                      }`} />
-                      <span className="text-slate-600 dark:text-slate-300">
-                        {trabajo?.nombre || rec.trabajo}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="text-center py-8">
-            <SparklesIcon className="w-16 h-16 mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-            <p className="text-slate-500 dark:text-slate-400">
-              Sube una imagen y haz clic en "Analizar con IA" para detectar problemas automáticamente
-            </p>
-          </div>
-        )}
-      </Card>
     </div>
   );
 };
@@ -713,7 +550,7 @@ const StepDatos = ({ formData, setFormData }) => {
             label="Teléfono"
             value={formData.cliente.telefono}
             onChange={(e) => handleClienteChange('telefono', e.target.value)}
-            placeholder="+52 555 123 4567"
+            placeholder="351 612-3456"
           />
           <Input
             label="Email"
@@ -732,7 +569,7 @@ const StepDatos = ({ formData, setFormData }) => {
             label="Dirección"
             value={formData.ubicacion.direccion}
             onChange={(e) => handleUbicacionChange('direccion', e.target.value)}
-            placeholder="Calle, número, colonia"
+            placeholder="Calle, número y barrio"
             required
           />
           <div className="grid grid-cols-2 gap-4">
@@ -746,7 +583,7 @@ const StepDatos = ({ formData, setFormData }) => {
               label="Código Postal"
               value={formData.ubicacion.codigoPostal}
               onChange={(e) => handleUbicacionChange('codigoPostal', e.target.value)}
-              placeholder="12345"
+              placeholder="5000"
             />
           </div>
         </div>
@@ -768,13 +605,6 @@ const StepDatos = ({ formData, setFormData }) => {
             options={CONDICIONES_TECHO.map(c => ({ value: c.id, label: `${c.nombre} - ${c.descripcion}` }))}
           />
           
-          {formData.analisisIA && (
-            <div className="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg text-sm">
-              <span className="text-primary-600 dark:text-primary-400">
-                La IA sugiere: Condición "{CONDICIONES_TECHO.find(c => c.id === formData.analisisIA.condicionSugerida)?.nombre}"
-              </span>
-            </div>
-          )}
         </div>
       </Card>
 
@@ -830,174 +660,106 @@ const StepDatos = ({ formData, setFormData }) => {
   );
 };
 
-// Paso 3: Selección de trabajos
-const StepTrabajos = ({ formData, toggleTrabajo }) => {
+// Paso 3: Sistema a aplicar
+const StepTrabajos = ({ formData, toggleTrabajo, configuracion }) => {
   return (
-    <Card title="Seleccionar Trabajos" subtitle="Elige los servicios a incluir en el presupuesto">
+    <Card title="Sistema" subtitle="Elegí qué se hace. Los precios por m² se editan en Configuración.">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {CATALOGO_TRABAJOS.map((trabajo) => {
-          const isSelected = formData.trabajosSeleccionados.includes(trabajo.id);
-          const isRecommended = formData.analisisIA?.recomendaciones.some(r => r.trabajo === trabajo.id);
-          
+        {SISTEMAS.map((sistema) => {
+          const isSelected = formData.trabajosSeleccionados.includes(sistema.id);
+          const precio = precioDe(configuracion, sistema.id);
           return (
-            <div
-              key={trabajo.id}
-              onClick={() => toggleTrabajo(trabajo.id)}
+            <button
+              type="button"
+              key={sistema.id}
+              onClick={() => toggleTrabajo(sistema.id)}
+              aria-pressed={isSelected}
               className={`
-                relative p-4 rounded-xl border-2 cursor-pointer transition-all
+                text-left p-4 rounded-xl border-2 transition-all
                 ${isSelected 
                   ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20' 
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                 }
               `}
             >
-              {isRecommended && (
-                <span className="absolute -top-2 -right-2 px-2 py-0.5 bg-amber-500 text-white text-xs font-medium rounded-full">
-                  Recomendado
-                </span>
-              )}
-              
               <div className="flex items-start gap-3">
-                <div 
-                  className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: `${trabajo.color}20` }}
-                >
-                  <div 
-                    className="w-4 h-4 rounded"
-                    style={{ backgroundColor: trabajo.color }}
-                  />
-                </div>
-                
                 <div className="flex-1 min-w-0">
-                  <h4 className="font-medium text-slate-900 dark:text-white">
-                    {trabajo.nombre}
-                  </h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
-                    {trabajo.descripcion}
+                  <h4 className="font-medium text-slate-900 dark:text-white">{sistema.nombre}</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Garantía: {textoGarantia(sistema.garantia)}
                   </p>
-                  <p className="text-sm font-semibold text-primary-600 dark:text-primary-400 mt-2">
-                    {formatearMoneda(trabajo.precioM2)}/m²
+                  <p className={`text-sm font-semibold mt-2 ${precio ? 'text-primary-600 dark:text-primary-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {precio ? `${formatearMoneda(precio)} por m²` : 'Sin precio cargado'}
                   </p>
                 </div>
-                
                 <div className={`
                   w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0
-                  ${isSelected 
-                    ? 'border-primary-500 bg-primary-500' 
-                    : 'border-slate-300 dark:border-slate-600'
-                  }
+                  ${isSelected ? 'border-primary-500 bg-primary-500' : 'border-slate-300 dark:border-slate-600'}
                 `}>
                   {isSelected && <CheckIcon className="w-4 h-4 text-white" />}
                 </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
-      
-      {formData.trabajosSeleccionados.length > 0 && (
-        <div className="mt-6 p-4 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-600 dark:text-slate-300">
-              Trabajos seleccionados:
-            </span>
-            <span className="font-semibold text-slate-900 dark:text-white">
-              {formData.trabajosSeleccionados.length} de {CATALOGO_TRABAJOS.length}
-            </span>
-          </div>
-        </div>
-      )}
     </Card>
   );
 };
 
 // Paso 4: Cálculo de presupuesto
 const StepCalculo = ({ formData }) => {
-  if (!formData.presupuesto) {
-    return (
-      <Card padding="lg">
-        <div className="text-center py-12">
-          <Loading text="Calculando presupuesto..." />
-        </div>
-      </Card>
-    );
-  }
-
   const { presupuesto } = formData;
+  if (!presupuesto) return null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Desglose de trabajos */}
-      <Card title="Desglose de Trabajos" className="lg:col-span-2">
+      <Card title="Mano de obra" className="lg:col-span-2">
+        {presupuesto.faltantes.length > 0 && (
+          <div role="alert" className="mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 text-sm">
+            Falta el precio por m² de: <strong>{presupuesto.faltantes.join(', ')}</strong>. Cargalo en{' '}
+            <Link to="/configuracion" className="underline font-semibold">Configuración</Link> para calcular el total.
+          </div>
+        )}
         <div className="space-y-3">
-          {presupuesto.detalleTrabajos.map((trabajo, idx) => (
-            <div 
-              key={idx}
-              className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl"
-            >
-              <div className="flex items-center gap-3">
-                <div 
-                  className="w-3 h-3 rounded"
-                  style={{ backgroundColor: trabajo.color }}
-                />
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {formatearMoneda(trabajo.precioM2)}/m² × {formData.superficie}m²
-                    {trabajo.cantidadMaterial && ` • ${trabajo.cantidadMaterial} unidades`}
-                  </p>
-                </div>
+          {presupuesto.detalleTrabajos.map((trabajo) => (
+            <div key={trabajo.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
+              <div>
+                <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {formatearMoneda(trabajo.precioM2)} por m² × {formatearSuperficie(presupuesto.superficie)}
+                </p>
               </div>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {formatearMoneda(trabajo.costoFinal)}
-              </span>
+              <span className="font-semibold text-slate-900 dark:text-white">{formatearMoneda(trabajo.costoFinal)}</span>
             </div>
           ))}
         </div>
+        <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+          Materiales no incluidos: se cargan aparte. Los precios por m² son para techos vírgenes.
+        </p>
       </Card>
 
-      {/* Resumen financiero */}
       <Card title="Resumen">
         <div className="space-y-3">
           <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Subtotal Trabajos</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.subtotalTrabajos)}</span>
+            <span className="text-slate-500 dark:text-slate-400">Mano de obra</span>
+            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.manoDeObra)}</span>
           </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Mano de Obra</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.costoManoObra)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Subtotal</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.subtotal)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Margen ({presupuesto.margen.porcentaje}%)</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.margen.monto)}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-slate-500 dark:text-slate-400">IVA ({presupuesto.iva.porcentaje}%)</span>
-            <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.iva.monto)}</span>
-          </div>
-          
-          <div className="border-t border-slate-200 dark:border-slate-700 pt-3 mt-3">
-            <div className="flex justify-between">
-              <span className="font-semibold text-slate-900 dark:text-white">Total</span>
-              <span className="text-xl font-bold text-primary-600 dark:text-primary-400">
-                {formatearMoneda(presupuesto.total)}
-              </span>
+          {presupuesto.iva && (
+            <div className="flex justify-between text-sm">
+              <span className="text-slate-500 dark:text-slate-400">IVA ({presupuesto.iva.porcentaje}%)</span>
+              <span className="text-slate-900 dark:text-white">{formatearMoneda(presupuesto.iva.monto)}</span>
             </div>
+          )}
+          <div className="border-t border-slate-200 dark:border-slate-700 pt-3 mt-3 flex justify-between">
+            <span className="font-semibold text-slate-900 dark:text-white">Total</span>
+            <span className="text-xl font-bold text-primary-600 dark:text-primary-400">{formatearMoneda(presupuesto.total)}</span>
           </div>
-          
-          <div className="pt-4 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Tiempo estimado</span>
-              <span className="font-medium text-slate-900 dark:text-white">{presupuesto.diasEstimados} días</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Garantía máxima</span>
-              <span className="font-medium text-slate-900 dark:text-white">{presupuesto.garantiaMaxima} años</span>
-            </div>
+          <div className="pt-4 space-y-1 text-sm">
+            <p className="text-slate-500 dark:text-slate-400">Garantía</p>
+            {presupuesto.detalleTrabajos.map((t) => (
+              <p key={t.id} className="text-slate-900 dark:text-white">{t.nombre}: {textoGarantia(t.garantia)}</p>
+            ))}
           </div>
         </div>
       </Card>
@@ -1051,15 +813,15 @@ const StepResumen = ({ formData }) => {
       </Card>
 
       {/* Trabajos y presupuesto */}
-      <Card title="Trabajos y Presupuesto">
+      <Card title="Sistema y presupuesto">
         <div className="space-y-4">
           <div>
             <h4 className="text-sm font-medium text-slate-500 dark:text-slate-400 mb-2">
-              Trabajos Seleccionados ({formData.trabajosSeleccionados.length})
+              Sistemas elegidos ({formData.trabajosSeleccionados.length})
             </h4>
             <div className="flex flex-wrap gap-2">
               {formData.trabajosSeleccionados.map(id => {
-                const trabajo = CATALOGO_TRABAJOS.find(t => t.id === id);
+                const trabajo = SISTEMAS.find(t => t.id === id);
                 return trabajo ? (
                   <span 
                     key={id}
@@ -1075,21 +837,10 @@ const StepResumen = ({ formData }) => {
           
           {formData.presupuesto && (
             <>
-              <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
-                <div className="flex justify-between mb-2">
-                  <span className="text-slate-600 dark:text-slate-300">Tiempo estimado</span>
-                  <span className="font-medium text-slate-900 dark:text-white">{formData.presupuesto.diasEstimados} días</span>
-                </div>
-                <div className="flex justify-between mb-2">
-                  <span className="text-slate-600 dark:text-slate-300">Garantía</span>
-                  <span className="font-medium text-slate-900 dark:text-white">{formData.presupuesto.garantiaMaxima} años</span>
-                </div>
-              </div>
-              
               <div className="p-4 bg-gradient-to-r from-primary-500 to-primary-700 rounded-xl text-white">
-                <p className="text-sm opacity-80">Presupuesto Total</p>
+                <p className="text-sm opacity-80">Total de mano de obra</p>
                 <p className="text-3xl font-bold">{formatearMoneda(formData.presupuesto.total)}</p>
-                <p className="text-sm opacity-80 mt-1">IVA incluido</p>
+                <p className="text-sm opacity-80 mt-1">{formData.presupuesto.iva ? `Con IVA ${formData.presupuesto.iva.porcentaje}%` : 'Materiales no incluidos'}</p>
               </div>
             </>
           )}
