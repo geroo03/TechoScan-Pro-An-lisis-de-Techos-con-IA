@@ -191,6 +191,32 @@ const Configuracion = () => {
         </p>
       </Card>
 
+      {/* Medición */}
+      <Card title="Medición" subtitle="Valores con los que arranca cada sector del medidor." icon={CurrencyIcon}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Input
+            label="Margen a favor (%)"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={formData.medicion?.margen == null ? '' : Math.round(formData.medicion.margen * 1000) / 10}
+            onChange={(e) => handleChange('medicion', 'margen', e.target.value === '' ? null : Number(e.target.value) / 100)}
+            helperText="Se suma a los m² medidos y se aclara en el presupuesto."
+          />
+          <Input
+            label="Alto de babeta (m)"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="1.5"
+            step="0.05"
+            value={formData.medicion?.altoBabetaM ?? ''}
+            onChange={(e) => handleChange('medicion', 'altoBabetaM', e.target.value === '' ? null : Number(e.target.value))}
+            helperText="Subida de la impermeabilización sobre el parapeto. Se puede cambiar en cada sector."
+          />
+        </div>
+      </Card>
+
       {/* Respaldo */}
       <Card title="Respaldo" subtitle="Los datos viven solo en este navegador: si se borran, se pierden." icon={SaveIcon}>
         <p className="text-sm text-slate-600 dark:text-slate-300">
