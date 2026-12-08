@@ -53,7 +53,7 @@ export const AppProvider = ({ children }) => {
 
   // Toast notifications
   const showToast = (mensaje, tipo = 'info', duracion = 4000) => {
-    const id = Date.now();
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; // dos avisos en el mismo ms no comparten id
     const nuevoToast = { id, mensaje, tipo };
     setToasts(prev => [...prev, nuevoToast]);
     
@@ -80,7 +80,8 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const actualizarProyecto = (id, datos) => {
+  // silencioso: guarda sin el aviso de "Proyecto actualizado" (autoguardado mientras se escribe)
+  const actualizarProyecto = (id, datos, { silencioso = false } = {}) => {
     let actualizado;
     try {
       actualizado = storage.updateProyecto(id, datos);
@@ -90,7 +91,7 @@ export const AppProvider = ({ children }) => {
     }
     if (actualizado) {
       setProyectos(prev => prev.map(p => p.id === id ? actualizado : p));
-      showToast('Proyecto actualizado', 'success');
+      if (!silencioso) showToast('Proyecto actualizado', 'success');
       return actualizado;
     }
     showToast('Error al actualizar proyecto', 'error');
