@@ -15,6 +15,7 @@ import {
 import { comprimirImagen } from '../services/imagenes';
 import MedidorSectores, { sectorInicial, sectoresListos, superficieAPresupuestar } from '../components/MedidorSectores';
 import { MARGEN_POR_DEFECTO } from '../services/medicion';
+import { borrarBorrador, guardarBorrador, leerBorrador, tieneDatos } from '../services/borrador';
 
 // Iconos inline
 const CameraIcon = ({ className }) => (
@@ -63,11 +64,12 @@ const NuevoEscaneo = () => {
   const fileInputRef = useRef(null);
   const canvasRef = useRef(null);
   
-  const [currentStep, setCurrentStep] = useState(0);
+  const [currentStep, setCurrentStep] = useState(() => leerBorrador()?.paso ?? 0);
   const [loading, setLoading] = useState(false);
   
-  // Datos del formulario
-  const [formData, setFormData] = useState({
+  // Si quedó un presupuesto a medio cargar (Android cerró la app), se retoma
+  const [recuperado] = useState(() => leerBorrador());
+  const formularioInicial = () => ({
     // Paso 1: Escaneo
     imagen: null,
     imagenPreview: null,
@@ -87,6 +89,23 @@ const NuevoEscaneo = () => {
     // Paso 4: Cálculo
     presupuesto: null
   });
+  const [formData, setFormData] = useState(() => recuperado?.formData || formularioInicial());
+  const [avisoRecuperado, setAvisoRecuperado] = useState(Boolean(recuperado));
+
+  // Autoguardado del borrador mientras se carga
+  useEffect(() => {
+    if (!tieneDatos(formData)) return undefined;
+    const t = setTimeout(() => guardarBorrador(formData, currentStep), 400);
+    return () => clearTimeout(t);
+  }, [formData, currentStep]);
+
+  const empezarDeCero = () => {
+    borrarBorrador();
+    setFormData(formularioInicial());
+    setCurrentStep(0);
+    setAvisoRecuperado(false);
+  };
+
 
   // m² a presupuestar a partir de los sectores
   useEffect(() => {
@@ -154,7 +173,10 @@ const NuevoEscaneo = () => {
         imagen: formData.imagenPreview // foto ya comprimida, como data URL
       });
       // Si no se pudo guardar, el aviso ya salió y los datos siguen en pantalla
-      if (proyecto) navigate(`/proyectos/${proyecto.id}`);
+      if (proyecto) {
+        borrarBorrador();
+        navigate(`/proyectos/${proyecto.id}`);
+      }
     } catch (error) {
       showToast('Error al guardar proyecto', 'error');
     } finally {
@@ -221,6 +243,18 @@ const NuevoEscaneo = () => {
           Crea un nuevo proyecto de impermeabilización
         </p>
       </div>
+
+      {avisoRecuperado && (
+        <div role="status" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-100">
+          <span>
+            Recuperamos el presupuesto que estabas cargando{recuperado?.fecha ? ` (${new Date(recuperado.fecha).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })})` : ''}.
+          </span>
+          <div className="flex gap-2 shrink-0">
+            <Button size="sm" variant="secondary" onClick={empezarDeCero}>Empezar de cero</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAvisoRecuperado(false)}>Seguir</Button>
+          </div>
+        </div>
+      )}
 
       {/* Stepper */}
       <Card padding="lg">
