@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Component, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import Card from './Card';
 import Button from './Button';
 import Input from './Input';
@@ -9,13 +9,77 @@ import {
   sectorManual,
 } from '../services/medicion';
 import { formatearSuperficie } from '../services/calculations';
+import { aModoManual, colorSector } from '../services/sectoresDibujo';
 
 /**
- * Medidor por sectores, modo manual (largo × ancho cargados a mano: sin señal o techo tapado).
- * Cada sector: inclinación, tramos con parapeto, alto de babeta, medida de control y si entra
- * en el trabajo. Las fórmulas están en services/medicion.js. El dibujo sobre el mapa (etapa 2)
- * se suma como otra forma de cargar el área del mismo sector.
+ * Medidor por sectores. Cada sector: área en planta, inclinación, tramos con parapeto, alto de
+ * babeta, medida de control y si entra en el trabajo. Las fórmulas están en services/medicion.js.
+ * El área sale del dibujo sobre el mapa (MapaSectores, cargado aparte: sector con `poligono`) o
+ * del modo manual (largo × ancho a mano: sin señal o techo tapado).
  */
+
+// El mapa (geoman + turf) se descarga recién al llegar a este paso
+const cargarMapa = () => import('./MapaSectores');
+
+/** Si el mapa no carga (sin conexión, chunk que no baja), se avisa y se sigue en modo manual. */
+class RespaldoMapa extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { error: true };
+  }
+
+  render() {
+    return this.state.error ? this.props.aviso : this.props.children;
+  }
+}
+
+const AvisoSinMapa = ({ texto, onReintentar }) => (
+  <div role="status" className="space-y-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+    <p>{texto}</p>
+    <Button variant="secondary" className="min-h-11" onClick={onReintentar}>Probar de nuevo</Button>
+  </div>
+);
+
+const SeccionMapa = (props) => {
+  const [intento, setIntento] = useState(0);
+  const [enLinea, setEnLinea] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const actualizar = () => setEnLinea(navigator.onLine !== false);
+    window.addEventListener('online', actualizar);
+    window.addEventListener('offline', actualizar);
+    return () => {
+      window.removeEventListener('online', actualizar);
+      window.removeEventListener('offline', actualizar);
+    };
+  }, []);
+  // Un lazy nuevo por intento: React guarda el error del import anterior
+  const Mapa = useMemo(() => lazy(cargarMapa), [intento]);
+  const reintentar = () => {
+    setEnLinea(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+    setIntento((n) => n + 1);
+  };
+  const textoSinMapa = 'No se pudo cargar el mapa (¿sin conexión?). Cargá largo × ancho en cada sector: el presupuesto se puede terminar igual.';
+
+  return (
+    <Card title="Dibujar sobre la foto aérea" padding="sm">
+      <div>
+        {!enLinea ? (
+          <AvisoSinMapa texto="Sin conexión: el mapa no está disponible. Cargá largo × ancho en cada sector: el presupuesto se puede terminar igual." onReintentar={reintentar} />
+        ) : (
+          <RespaldoMapa key={intento} aviso={<AvisoSinMapa texto={textoSinMapa} onReintentar={reintentar} />}>
+            <Suspense fallback={<p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">Cargando mapa…</p>}>
+              <Mapa {...props} />
+            </Suspense>
+          </RespaldoMapa>
+        )}
+      </div>
+    </Card>
+  );
+};
 
 // Número de un campo: vacío o inválido = NaN, para que validarSector lo marque.
 const aNumero = (valor) => (valor === '' || valor === null ? NaN : Number(valor));
@@ -37,7 +101,7 @@ export const sectoresListos = (sectores, margen) => {
   return incluidos.length > 0 && incluidos.every((s) => resumenSector(s, margen).errores.length === 0);
 };
 
-const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar }) => {
+const SectorCard = ({ sector, numero, color, margen, onChange, onRemove, puedeBorrar }) => {
   const resumen = resumenSector(sector, margen);
   const set = (patch) => onChange({ ...sector, ...patch });
   const setMedidas = (campo, valor) => {
@@ -46,6 +110,7 @@ const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar })
     const ancho = manual.anchoM;
     set({
       manual,
+      medidasEditadas: true, // el próximo dibujo ya no toma este sector
       areaPlantaM2: largo * ancho,
       // El parapeto sigue al rectángulo mientras no se haya cambiado a mano
       ...(sector.parapetoEditado ? {} : { perimetroConParapetoM: 2 * (largo + ancho) }),
@@ -55,7 +120,8 @@ const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar })
   return (
     <Card padding="md">
       <div className="flex items-start gap-3">
-        <span className="mt-1 w-8 h-8 shrink-0 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 flex items-center justify-center text-sm font-bold">
+        <span className="mt-1 w-8 h-8 shrink-0 rounded-full text-white flex items-center justify-center text-sm font-bold"
+          style={{ backgroundColor: color }}>
           {numero}
         </span>
         <div className="flex-1 min-w-0 space-y-4">
@@ -79,10 +145,23 @@ const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar })
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <Input label="Largo (m)" type="number" inputMode="decimal" min="0" step="0.01"
-              value={valorCampo(sector.manual?.largoM)} onChange={(e) => setMedidas('largoM', e.target.value)} />
-            <Input label="Ancho (m)" type="number" inputMode="decimal" min="0" step="0.01"
-              value={valorCampo(sector.manual?.anchoM)} onChange={(e) => setMedidas('anchoM', e.target.value)} />
+            {sector.poligono ? (
+              <div className="col-span-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-700/40 px-4 py-3">
+                <p className="text-sm text-slate-700 dark:text-slate-300">
+                  Área del dibujo: <strong className="text-slate-900 dark:text-white" data-area-dibujo>{formatearSuperficie(sector.areaPlantaM2)}</strong>
+                </p>
+                <Button variant="secondary" size="sm" className="min-h-11" onClick={() => onChange(aModoManual(sector))}>
+                  Pasar a modo manual
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Input label="Largo (m)" type="number" inputMode="decimal" min="0" step="0.01"
+                  value={valorCampo(sector.manual?.largoM)} onChange={(e) => setMedidas('largoM', e.target.value)} />
+                <Input label="Ancho (m)" type="number" inputMode="decimal" min="0" step="0.01"
+                  value={valorCampo(sector.manual?.anchoM)} onChange={(e) => setMedidas('anchoM', e.target.value)} />
+              </>
+            )}
             <Input label="Inclinación (°)" type="number" inputMode="decimal" min="0" max="60" step="0.5"
               value={valorCampo(sector.inclinacionGrados)} onChange={(e) => set({ inclinacionGrados: aNumero(e.target.value) })}
               helperText="Losa: 2°." />
@@ -91,7 +170,10 @@ const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar })
             <Input label="Largo con parapeto (m)" type="number" inputMode="decimal" min="0" step="0.1"
               value={valorCampo(sector.perimetroConParapetoM)}
               onChange={(e) => set({ perimetroConParapetoM: aNumero(e.target.value), parapetoEditado: true })}
-              helperText="Suma de los lados con parapeto. 0 si no hay." className="col-span-2" />
+              helperText={sector.poligono && !sector.parapetoEditado
+                ? 'Precargado con el perímetro del dibujo. Dejá solo los lados con parapeto (0 si no hay).'
+                : 'Suma de los lados con parapeto. 0 si no hay.'}
+              className="col-span-2" />
           </div>
 
           <details className="rounded-xl bg-slate-50 dark:bg-slate-700/40 px-4 py-3">
@@ -138,18 +220,28 @@ const SectorCard = ({ sector, numero, margen, onChange, onRemove, puedeBorrar })
   );
 };
 
-const MedidorSectores = ({ sectores, onChange, margen, altoBabetaM }) => {
+const MedidorSectores = ({ sectores, onChange, margen, altoBabetaM, ubicacion, onUbicacionChange, textoBusqueda }) => {
   const total = superficieAPresupuestar(sectores, margen);
   const pctMargen = Math.round((margen || 0) * 100);
   const actualizar = (i, sector) => onChange(sectores.map((s, j) => (j === i ? sector : s)));
 
   return (
     <div className="space-y-4">
+      <SeccionMapa
+        sectores={sectores}
+        onChange={onChange}
+        crearSector={(n) => sectorInicial(n, altoBabetaM)}
+        ubicacion={ubicacion}
+        onUbicacionChange={onUbicacionChange}
+        textoBusqueda={textoBusqueda}
+      />
+
       {sectores.map((sector, i) => (
         <SectorCard
           key={sector.id}
           sector={sector}
           numero={i + 1}
+          color={colorSector(i, sector.incluido)}
           margen={margen}
           onChange={(s) => actualizar(i, s)}
           onRemove={() => onChange(sectores.filter((_, j) => j !== i))}

@@ -194,6 +194,9 @@ const NuevoEscaneo = () => {
             margen={formData.margen}
             altoBabetaM={configuracion?.medicion?.altoBabetaM}
             onChange={(sectores) => setFormData(prev => ({ ...prev, sectores }))}
+            ubicacion={formData.ubicacion}
+            onUbicacionChange={(centro) => setFormData(prev => ({ ...prev, ubicacion: { ...prev.ubicacion, ...centro } }))}
+            textoBusqueda={[formData.ubicacion.direccion, formData.ubicacion.ciudad].filter(Boolean).join(', ')}
           />
         );
       case 3:
