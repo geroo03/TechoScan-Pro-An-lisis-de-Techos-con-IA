@@ -299,3 +299,13 @@ describe('sectorManual (sin señal)', () => {
     expect(m2Total([s], 0.2)).toBe(0);
   });
 });
+
+describe('m² a presupuestar por sector (Etapa 3)', () => {
+  it('cada sector se redondea a 0,5 y después se suma', async () => {
+    const { m2APresupuestar, superficiePresupuestable } = await import('../medicion');
+    const s = (area, incluido = true) => ({ incluido, areaPlantaM2: area, inclinacionGrados: 0, perimetroConParapetoM: 0, altoBabetaM: 0 });
+    expect(m2APresupuestar(s(10.1), 0.2)).toBe(12.5); // 12,12
+    expect(superficiePresupuestable([s(10.1), s(20.1), s(50, false)], 0.2)).toBe(37); // 12,5 + 24,5
+    expect(superficiePresupuestable([s(-1)], 0.2)).toBe(0);
+  });
+});
