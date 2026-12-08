@@ -1,5 +1,6 @@
 // Servicio de almacenamiento en LocalStorage
 import { preciosIniciales } from './calculations';
+import { BABETA_POR_DEFECTO, MARGEN_POR_DEFECTO } from './medicion';
 import { armarCSV } from './csv';
 
 const STORAGE_KEYS = {
@@ -92,6 +93,11 @@ export const configuracionPorDefecto = () => ({
   },
   precios: {
     sistemas: preciosIniciales() // pesos por m², editables; null = sin precio
+  },
+  // Medidor (docs/aquatech/03-especificacion-medidor.md): margen a favor y babeta con que arranca cada sector
+  medicion: {
+    margen: MARGEN_POR_DEFECTO,
+    altoBabetaM: BABETA_POR_DEFECTO
   },
   notificaciones: {
     email: true,
