@@ -13,6 +13,8 @@ import {
   formatearSuperficie
 } from '../services/calculations';
 import { comprimirImagen } from '../services/imagenes';
+import MedidorSectores, { sectorInicial, sectoresListos, superficieAPresupuestar } from '../components/MedidorSectores';
+import { MARGEN_POR_DEFECTO } from '../services/medicion';
 
 // Iconos inline
 const CameraIcon = ({ className }) => (
@@ -49,6 +51,7 @@ const ArrowRightIcon = ({ className }) => (
 const STEPS = [
   { id: 'escaneo', title: 'Foto', subtitle: 'Imagen del techo (opcional)' },
   { id: 'datos', title: 'Datos', subtitle: 'Información del techo' },
+  { id: 'medicion', title: 'Medición', subtitle: 'Sectores y m²' },
   { id: 'trabajos', title: 'Sistema', subtitle: 'Qué se hace' },
   { id: 'calculo', title: 'Cálculo', subtitle: 'Presupuesto' },
   { id: 'resumen', title: 'Resumen', subtitle: 'Confirmar' }
@@ -73,8 +76,10 @@ const NuevoEscaneo = () => {
     cliente: { nombre: '', telefono: '', email: '' },
     ubicacion: { direccion: '', ciudad: 'Córdoba', codigoPostal: '', lat: -31.4201, lng: -64.1888 },
     techo: { tipo: 'losa', condicion: 'bueno' },
-    superficie: 100,
-    dimensiones: { largo: 10, ancho: 10 },
+    // Superficie a presupuestar = suma de los sectores incluidos, con margen (paso Medición)
+    sectores: [sectorInicial(1, configuracion?.medicion?.altoBabetaM)],
+    margen: configuracion?.medicion?.margen ?? MARGEN_POR_DEFECTO,
+    superficie: 0,
     
     // Paso 3: Trabajos
     trabajosSeleccionados: [],
@@ -82,6 +87,12 @@ const NuevoEscaneo = () => {
     // Paso 4: Cálculo
     presupuesto: null
   });
+
+  // m² a presupuestar a partir de los sectores
+  useEffect(() => {
+    const superficie = superficieAPresupuestar(formData.sectores, formData.margen);
+    setFormData(prev => (prev.superficie === superficie ? prev : { ...prev, superficie }));
+  }, [formData.sectores, formData.margen]);
 
   // Calcular presupuesto cuando cambian los datos relevantes
   useEffect(() => {
@@ -155,10 +166,11 @@ const NuevoEscaneo = () => {
   const canProceed = () => {
     switch (currentStep) {
       case 0: return true; // Imagen opcional
-      case 1: return formData.cliente.nombre && formData.ubicacion.direccion && formData.superficie > 0;
-      case 2: return formData.trabajosSeleccionados.length > 0;
-      case 3: return Boolean(formData.presupuesto?.completo); // sin precio no hay total
-      case 4: return true;
+      case 1: return Boolean(formData.cliente.nombre && formData.ubicacion.direccion);
+      case 2: return sectoresListos(formData.sectores, formData.margen) && formData.superficie > 0;
+      case 3: return formData.trabajosSeleccionados.length > 0;
+      case 4: return Boolean(formData.presupuesto?.completo); // sin precio no hay total
+      case 5: return true;
       default: return true;
     }
   };
@@ -176,10 +188,19 @@ const NuevoEscaneo = () => {
       case 1:
         return <StepDatos formData={formData} setFormData={setFormData} />;
       case 2:
-        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} configuracion={configuracion} />;
+        return (
+          <MedidorSectores
+            sectores={formData.sectores}
+            margen={formData.margen}
+            altoBabetaM={configuracion?.medicion?.altoBabetaM}
+            onChange={(sectores) => setFormData(prev => ({ ...prev, sectores }))}
+          />
+        );
       case 3:
-        return <StepCalculo formData={formData} />;
+        return <StepTrabajos formData={formData} toggleTrabajo={toggleTrabajo} configuracion={configuracion} />;
       case 4:
+        return <StepCalculo formData={formData} />;
+      case 5:
         return <StepResumen formData={formData} />;
       default:
         return null;
@@ -524,16 +545,6 @@ const StepDatos = ({ formData, setFormData }) => {
     }));
   };
 
-  const handleDimensionChange = (field, value) => {
-    const newDimensiones = { ...formData.dimensiones, [field]: Number(value) };
-    const superficie = newDimensiones.largo * newDimensiones.ancho;
-    setFormData(prev => ({
-      ...prev,
-      dimensiones: newDimensiones,
-      superficie
-    }));
-  };
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Datos del cliente */}
@@ -608,54 +619,6 @@ const StepDatos = ({ formData, setFormData }) => {
         </div>
       </Card>
 
-      {/* Dimensiones */}
-      <Card title="Dimensiones">
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Largo (metros)"
-              type="number"
-              value={formData.dimensiones.largo}
-              onChange={(e) => handleDimensionChange('largo', e.target.value)}
-              min="1"
-            />
-            <Input
-              label="Ancho (metros)"
-              type="number"
-              value={formData.dimensiones.ancho}
-              onChange={(e) => handleDimensionChange('ancho', e.target.value)}
-              min="1"
-            />
-          </div>
-          
-          <div className="p-4 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600 dark:text-slate-300">Superficie Total:</span>
-              <span className="text-2xl font-bold text-primary-600 dark:text-primary-400">
-                {formatearSuperficie(formData.superficie)}
-              </span>
-            </div>
-          </div>
-          
-          {/* Mini visual 2D */}
-          <div className="aspect-video bg-slate-100 dark:bg-slate-700 rounded-xl flex items-center justify-center relative overflow-hidden">
-            <div 
-              className="bg-primary-200 dark:bg-primary-800 border-2 border-primary-500 rounded"
-              style={{
-                width: `${Math.min(80, formData.dimensiones.largo * 5)}%`,
-                height: `${Math.min(80, formData.dimensiones.ancho * 5)}%`,
-                minWidth: '40px',
-                minHeight: '40px'
-              }}
-            >
-              <div className="w-full h-full flex items-center justify-center text-xs text-primary-700 dark:text-primary-300 font-medium">
-                {formData.dimensiones.largo}m x {formData.dimensiones.ancho}m
-              </div>
-            </div>
-            <div className="absolute bottom-2 left-2 text-xs text-slate-400">Vista superior</div>
-          </div>
-        </div>
-      </Card>
     </div>
   );
 };

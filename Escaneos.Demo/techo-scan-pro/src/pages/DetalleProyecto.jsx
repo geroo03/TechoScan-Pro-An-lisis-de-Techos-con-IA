@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import { useApp } from '../context/AppContext';
+import { redondearParaMostrar, resumenSector } from '../services/medicion';
 import { Card, Button, Select, StatusBadge, Modal, Loading } from '../components';
 import { 
   SISTEMAS,
@@ -47,103 +48,11 @@ const MapIcon = ({ className }) => (
   </svg>
 );
 
-// Vista 2D del techo
-const Roof2D = ({ largo, ancho, trabajos }) => {
-  const canvasRef = useRef(null);
-  
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    
-    const ctx = canvas.getContext('2d');
-    const width = canvas.width;
-    const height = canvas.height;
-    
-    // Limpiar
-    ctx.clearRect(0, 0, width, height);
-    
-    // Escala
-    const padding = 40;
-    const maxDim = Math.max(largo, ancho);
-    const scale = (Math.min(width, height) - padding * 2) / maxDim;
-    
-    const rectWidth = largo * scale;
-    const rectHeight = ancho * scale;
-    const startX = (width - rectWidth) / 2;
-    const startY = (height - rectHeight) / 2;
-    
-    // Fondo del techo
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(startX, startY, rectWidth, rectHeight);
-    
-    // Borde
-    ctx.strokeStyle = '#0284c7';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(startX, startY, rectWidth, rectHeight);
-    
-    // Grid interior
-    ctx.strokeStyle = '#bae6fd';
-    ctx.lineWidth = 0.5;
-    const gridSize = scale * 2; // 2 metros
-    
-    for (let x = startX + gridSize; x < startX + rectWidth; x += gridSize) {
-      ctx.beginPath();
-      ctx.moveTo(x, startY);
-      ctx.lineTo(x, startY + rectHeight);
-      ctx.stroke();
-    }
-    
-    for (let y = startY + gridSize; y < startY + rectHeight; y += gridSize) {
-      ctx.beginPath();
-      ctx.moveTo(startX, y);
-      ctx.lineTo(startX + rectWidth, y);
-      ctx.stroke();
-    }
-    
-    // Dimensiones
-    ctx.fillStyle = '#0c4a6e';
-    ctx.font = '12px Inter, sans-serif';
-    ctx.textAlign = 'center';
-    
-    // Largo (arriba)
-    ctx.fillText(`${largo}m`, width / 2, startY - 10);
-    
-    // Ancho (derecha)
-    ctx.save();
-    ctx.translate(startX + rectWidth + 20, height / 2);
-    ctx.rotate(Math.PI / 2);
-    ctx.fillText(`${ancho}m`, 0, 0);
-    ctx.restore();
-    
-    // Superficie en el centro
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillStyle = '#0284c7';
-    ctx.fillText(`${largo * ancho} m²`, width / 2, height / 2);
-    
-    // Indicadores de trabajos
-    if (trabajos && trabajos.length > 0) {
-      ctx.font = '10px Inter, sans-serif';
-      trabajos.slice(0, 3).forEach((trabajo, i) => {
-        const info = SISTEMAS.find(t => t.id === trabajo);
-        if (info) {
-          ctx.fillStyle = info.color;
-          ctx.fillRect(startX + 10, startY + 10 + i * 20, 10, 10);
-          ctx.fillStyle = '#334155';
-          ctx.textAlign = 'left';
-          ctx.fillText(info.nombre, startX + 25, startY + 18 + i * 20);
-        }
-      });
-    }
-  }, [largo, ancho, trabajos]);
-
-  return (
-    <canvas 
-      ref={canvasRef} 
-      width={400} 
-      height={300}
-      className="w-full h-auto bg-white dark:bg-slate-800 rounded-xl"
-    />
-  );
+/** Texto de un sector para el PDF y la pantalla: "1. Losa (entra): 134,5 m²" */
+const lineaSector = (sector, i, margen) => {
+  const r = resumenSector(sector, margen);
+  const m2 = r.m2ConMargen === null ? 'sin calcular' : formatearSuperficie(redondearParaMostrar(r.m2ConMargen));
+  return `${i + 1}. ${sector.nombre || 'Sin nombre'} (${sector.incluido ? 'entra' : 'no entra'}): ${m2}`;
 };
 
 /** Imagen de /public como data URL para jsPDF (null si no hay o no carga) */
@@ -241,7 +150,11 @@ const DetalleProyecto = () => {
       doc.text(`Tipo: ${tipoTecho?.nombre || 'N/A'}`, 20, 105);
       doc.text(`Condición: ${condicion?.nombre || 'N/A'}`, 20, 112);
       doc.text(`Superficie: ${proyecto.superficie || 0} m²`, 20, 119);
-      doc.text(`Dimensiones: ${proyecto.dimensiones?.largo || 0}m x ${proyecto.dimensiones?.ancho || 0}m`, 20, 126);
+      const sectoresPdf = proyecto.sectores?.length
+        ? proyecto.sectores.map((sec, i) => lineaSector(sec, i, proyecto.margen)).join(' · ')
+        : `${proyecto.dimensiones?.largo || 0} m × ${proyecto.dimensiones?.ancho || 0} m`;
+      doc.text(`Sectores: ${sectoresPdf}`, 20, 126, { maxWidth: 170 });
+      if (proyecto.margen != null) doc.text(`Los m² incluyen ${Math.round(proyecto.margen * 100)}% a favor.`, 20, 133);
       
       // Trabajos
       doc.setFontSize(14);
@@ -383,9 +296,11 @@ const DetalleProyecto = () => {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Dimensiones</span>
+                <span className="text-slate-500 dark:text-slate-400">Sectores</span>
                 <span className="text-slate-900 dark:text-white">
-                  {proyecto.dimensiones?.largo}m × {proyecto.dimensiones?.ancho}m
+                  {proyecto.sectores?.length
+                    ? `${proyecto.sectores.filter(sec => sec.incluido).length} de ${proyecto.sectores.length} entran`
+                    : `${proyecto.dimensiones?.largo ?? '—'} m × ${proyecto.dimensiones?.ancho ?? '—'} m`}
                 </span>
               </div>
             </div>
@@ -410,16 +325,23 @@ const DetalleProyecto = () => {
 
         {/* Columna central - Visualizaciones */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Vista en planta */}
-          <Card title="Vista en planta">
-            <div className="flex justify-center p-4">
-              <Roof2D 
-                largo={proyecto.dimensiones?.largo || 10}
-                ancho={proyecto.dimensiones?.ancho || 10}
-                trabajos={proyecto.trabajosSeleccionados}
-              />
-            </div>
-          </Card>
+          {/* Medición por sectores */}
+          {proyecto.sectores?.length > 0 && (
+            <Card title="Medición">
+              <ul className="space-y-2 text-sm">
+                {proyecto.sectores.map((sec, i) => (
+                  <li key={sec.id} className={sec.incluido ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}>
+                    {lineaSector(sec, i, proyecto.margen)}
+                  </li>
+                ))}
+              </ul>
+              {proyecto.margen != null && (
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                  Los m² incluyen {Math.round(proyecto.margen * 100)}% a favor. Solo suman los sectores que entran.
+                </p>
+              )}
+            </Card>
+          )}
 
           {/* Mapa */}
           <Card title="Ubicación" icon={MapIcon}>
