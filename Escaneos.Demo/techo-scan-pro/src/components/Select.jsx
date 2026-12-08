@@ -49,7 +49,8 @@ const Select = ({
           `}
           {...props}
         >
-          <option value="" disabled>{placeholder}</option>
+          {/* Si una opción ya usa el valor vacío (ej.: "Todos los estados"), no se agrega el placeholder */}
+          {placeholder && !options.some((o) => o.value === '') && <option value="" disabled>{placeholder}</option>}
           {options.map((option) => (
             <option key={option.value || option.id} value={option.value || option.id}>
               {option.label || option.nombre}

@@ -90,7 +90,7 @@ const Proyectos = () => {
             Proyectos
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            {proyectos.length} proyectos en total
+            {proyectos.length} {proyectos.length === 1 ? 'proyecto' : 'proyectos'} en total
           </p>
         </div>
         
@@ -128,6 +128,8 @@ const Proyectos = () => {
             <div className="flex border border-slate-200 dark:border-slate-600 rounded-xl overflow-hidden">
               <button
                 onClick={() => setVista('grid')}
+                aria-label="Ver en tarjetas"
+                aria-pressed={vista === 'grid'}
                 className={`p-2.5 transition-colors ${
                   vista === 'grid' 
                     ? 'bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400' 
@@ -138,6 +140,8 @@ const Proyectos = () => {
               </button>
               <button
                 onClick={() => setVista('list')}
+                aria-label="Ver en lista"
+                aria-pressed={vista === 'list'}
                 className={`p-2.5 transition-colors ${
                   vista === 'list' 
                     ? 'bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400' 
@@ -233,6 +237,7 @@ const Proyectos = () => {
                     variant="ghost" 
                     size="sm" 
                     onClick={() => setModalEliminar(proyecto)}
+                    aria-label={`Eliminar el proyecto de ${proyecto.cliente?.nombre || 'cliente sin nombre'}`}
                     className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
                   >
                     <TrashIcon className="w-4 h-4" />
@@ -291,6 +296,7 @@ const Proyectos = () => {
                     variant="ghost" 
                     size="sm"
                     onClick={() => setModalEliminar(proyecto)}
+                    aria-label={`Eliminar el proyecto de ${proyecto.cliente?.nombre || 'cliente sin nombre'}`}
                     className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
                   >
                     <TrashIcon className="w-4 h-4" />

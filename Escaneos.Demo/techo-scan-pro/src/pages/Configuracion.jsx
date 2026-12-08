@@ -278,6 +278,9 @@ const Configuracion = () => {
             </div>
             <button
               onClick={() => handleChange('notificaciones', 'email', !formData.notificaciones.email)}
+              role="switch"
+              aria-checked={Boolean(formData.notificaciones.email)}
+              aria-label="Notificaciones por email"
               className={`relative w-12 h-6 rounded-full transition-colors ${
                 formData.notificaciones.email 
                   ? 'bg-primary-600' 
@@ -301,6 +304,9 @@ const Configuracion = () => {
             </div>
             <button
               onClick={() => handleChange('notificaciones', 'push', !formData.notificaciones.push)}
+              role="switch"
+              aria-checked={Boolean(formData.notificaciones.push)}
+              aria-label="Notificaciones push"
               className={`relative w-12 h-6 rounded-full transition-colors ${
                 formData.notificaciones.push 
                   ? 'bg-primary-600' 
