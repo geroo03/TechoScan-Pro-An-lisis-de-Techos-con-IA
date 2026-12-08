@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AvisosApp from './AvisosApp';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import Toast from './Toast';
@@ -183,6 +184,8 @@ const Layout = ({ children }) => {
         </header>
 
         {/* Page content */}
+        {/* Avisos arriba del contenido: no tapan los botones del asistente */}
+        <AvisosApp />
         <main className="p-4 lg:p-8">
           {children}
         </main>
