@@ -1,6 +1,6 @@
 # Pendientes: lo que necesita datos de Martín o de Sebastián
 
-Actualizado al terminar la Etapa 1 (3/12/2026). Cada punto dice quién lo tiene que definir.
+Actualizado al terminar la Etapa 3 (8/12/2026). Cada punto dice quién lo tiene que definir.
 
 ## Para confirmar con Martín
 
@@ -9,8 +9,10 @@ Actualizado al terminar la Etapa 1 (3/12/2026). Cada punto dice quién lo tiene 
 - [ ] **Precios de los sistemas sin precio:** membrana cementicia flexible, inyección de capa aisladora y piletas. Y si la capa aisladora se cobra por metro lineal en lugar de m² (hoy todo se calcula por m²).
 - [ ] **Techos que no son vírgenes** (con membrana vieja para retirar): ¿precio aparte por m² o se presupuesta a mano?
 - [ ] **Tipo y estado del techo** (losa, chapa, teja; bueno, malo) hoy no cambian el precio. Si cobra distinto, ¿cuánto?
-- [ ] **Validez del presupuesto:** el modelo en papel dice 7 días y el panel de la web usa 30. Unificar.
-- [ ] Alto de babeta habitual, tolerancia de m² antes de reajustar el precio y forma de pago estándar (ya listados en `01-contexto-negocio.md`, se necesitan para las etapas 2 y 3).
+- [ ] **Validez del presupuesto:** el modelo en papel dice 7 días y el panel de la web usa 30. La app usa 7 (editable en Configuración → Presupuesto). Unificar.
+- [ ] Alto de babeta habitual, tolerancia de m² antes de reajustar el precio y forma de pago estándar. Se cargan en Configuración; mientras la tolerancia esté vacía, el croquis dice "difiere más de __%".
+- [ ] **Descuento del Plan (Cláusula 12) y la capa aisladora:** la app aplica el 50% a todos los sistemas menos la inyección de capa aisladora (es humedad de cimientos, no impermeabilización ni pintura exterior). Confirmar, y si las piletas entran.
+- [ ] **Una fila por sector en la mano de obra:** cada sector se redondea a 0,5 m² por separado. Confirmar que Martín prefiere ver el detalle por sector y no una sola fila por sistema.
 - [ ] 3 trabajos ya hechos con sus m² reales, para comparar con el medidor de la etapa 2.
 
 ## Para el contador
@@ -21,7 +23,7 @@ Actualizado al terminar la Etapa 1 (3/12/2026). Cada punto dice quién lo tiene 
 
 - [ ] **`01-contexto-negocio.md` dice "Precios por m²: NO hay"**, pero desde el 27/11/2026 están los 4 de arriba. Actualizarlo.
 - [ ] **Notificaciones por email y push en Configuración:** son interruptores sin nada detrás (no se mandan mails ni avisos). Decidir si se sacan.
-- [ ] **Estados del proyecto:** hoy son pendiente, en proceso y completado. La etapa 3 los cambia a borrador, enviado, aceptado y rechazado (`04-presupuesto-y-contrato.md`).
+- [x] **Estados del proyecto:** ahora son borrador, enviado, aceptado y rechazado, con fecha. Los proyectos viejos se pasan solos (pendiente → borrador; en proceso y completado → aceptado, sin fecha de aceptado, así que no suman a "aceptados del mes").
 - [ ] **Fotos en localStorage:** aunque se comprimen, unas 30 o 40 fotos llenan el espacio del navegador. Evaluar IndexedDB cuando se sumen fotos por sector.
 - [ ] **Finales de línea:** todo el repo usa CRLF. Conviene un `.gitattributes` para que npm y los editores no los cambien.
 
@@ -30,5 +32,13 @@ Actualizado al terminar la Etapa 1 (3/12/2026). Cada punto dice quién lo tiene 
 - [ ] **La ortofoto de IDECOR es de febrero de 2021** y cubre solo el Gran Córdoba. Construcciones posteriores no aparecen: en esos casos, modo manual o capa satelital de Esri. Revisar si IDECOR publica un vuelo más nuevo.
 - [ ] **Esri World Imagery está programado pero apagado:** falta crear la cuenta en ArcGIS Location Platform (Sebastián), generar una clave restringida por dominio (referrer) y cargarla como `VITE_ESRI_API_KEY` en Netlify. Confirmar que el volumen de AquaTech entra en el cupo gratis y la atribución que piden.
 - [ ] **Nominatim público no da garantías:** es un servicio comunitario, sin SLA, máximo 1 pedido por segundo y prohibido el autocompletado (la app lo respeta). Si se usa mucho o empieza a fallar, pasar a otro proveedor (Georef del Estado argentino, Google, etc.): la URL está en `src/services/geocodificador.js`. Si no encuentra, el usuario mueve el mapa a mano.
-- [ ] **Parcelas de IDECOR:** se dibujan desde zoom 15. Licencia CC BY-SA 4.0 (atribución visible en el mapa). Cuando la vista del mapa vaya al PDF (etapa 3), la atribución tiene que ir también ahí.
+- [ ] **Parcelas de IDECOR:** se dibujan desde zoom 15. Licencia CC BY-SA 4.0 (atribución visible en el mapa). El croquis del PDF usa solo la ortofoto (sin parcelas) y lleva su atribución debajo de la imagen.
 - [ ] **Probar en obra con Martín:** dibujar 3 techos ya medidos con cinta y comparar los m².
+
+## Presupuesto y envío (Etapa 3)
+
+- [ ] **Probar en un Android real:** que "Enviar por WhatsApp" abra la hoja de compartir con el PDF adjunto y que el PDF abra bien en Chrome y en el visor. En la compu se probó la alternativa (descarga + wa.me).
+- [ ] **Imprimir el croquis en blanco y negro** y confirmar que se distinguen los sectores (número, relleno y rayado).
+- [ ] **El PDF pesa ~200-400 KB** por la foto del croquis. Si WhatsApp o los clientes se quejan, bajar la calidad del JPEG en `src/services/croquis.js`.
+- [ ] **El croquis llega hasta zoom 21:** en techos chicos la casa ocupa una parte de la foto. Más cerca, la ortofoto de 2021 se ve borrosa.
+- [ ] **Teléfonos sin característica** (solo 7 dígitos) no arman el link de wa.me: se abre WhatsApp para elegir el contacto.
