@@ -67,7 +67,10 @@ export const avisosSector = (sector) => {
   if (control && esNumero(control.esperadaM) && control.esperadaM > 0 && esNumero(control.medidaM)) {
     const diferencia = Math.abs(control.medidaM - control.esperadaM) / control.esperadaM;
     if (diferencia > UMBRAL_MEDIDA_CONTROL + EPSILON) {
-      const porcentaje = Math.round(diferencia * 100);
+      // Con un decimal por debajo de 10%: "5,1%" y no "5%", que parece no pasar el umbral
+      const porcentaje = diferencia < 0.1
+        ? (Math.round(diferencia * 1000) / 10).toLocaleString('es-AR')
+        : String(Math.round(diferencia * 100));
       avisos.push(`El dibujo difiere ${porcentaje}% de lo medido. Revisá el contorno o usá modo manual.`);
     }
   }

@@ -175,9 +175,9 @@ describe('avisosSector: medida de control', () => {
     expect(avisosSector(conControl(7, 7.35))).toEqual([]); // 5% con resto de coma flotante
   });
 
-  it('en 5,1% avisa con el porcentaje redondeado a entero', () => {
+  it('en 5,1% avisa con un decimal (no "5%", que parece no pasar el umbral)', () => {
     expect(avisosSector(conControl(10, 10.51))).toEqual([
-      'El dibujo difiere 5% de lo medido. Revisá el contorno o usá modo manual.',
+      'El dibujo difiere 5,1% de lo medido. Revisá el contorno o usá modo manual.',
     ]);
     expect(avisosSector(conControl(10, 9.49))).toHaveLength(1);
   });
