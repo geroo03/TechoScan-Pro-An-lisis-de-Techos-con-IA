@@ -51,10 +51,22 @@ export const compartirPDF = async (blob, nombreArchivo, texto) => {
   }
 };
 
-/** Si el navegador puede compartir un PDF con la hoja de compartir del sistema (sin esperar nada). */
+/**
+ * Si es un celular o tablet (Android, iPhone, iPad). En la compu Chrome también deja "compartir"
+ * archivos, pero abre el menú del sistema y no WhatsApp: ahí conviene descargar y abrir wa.me.
+ * El iPad se presenta como Mac: se reconoce porque tiene pantalla táctil.
+ */
+export const esCelular = ({ userAgent = '', userAgentData, maxTouchPoints = 0 } = {}) => {
+  if (typeof userAgentData?.mobile === 'boolean' && userAgentData.mobile) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return true;
+  return /Macintosh/i.test(userAgent) && maxTouchPoints > 1;
+};
+
+/** Si conviene compartir el PDF con la hoja de compartir del sistema (celular que lo permite). */
 export const puedeCompartirArchivos = () => {
   try {
     if (typeof navigator === 'undefined' || !navigator.canShare || typeof File === 'undefined') return false;
+    if (!esCelular(navigator)) return false;
     return navigator.canShare({ files: [new File(['%PDF'], 'prueba.pdf', { type: 'application/pdf' })] });
   } catch {
     return false;
