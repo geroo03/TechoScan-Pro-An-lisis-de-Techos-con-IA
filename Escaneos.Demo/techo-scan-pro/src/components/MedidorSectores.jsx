@@ -3,7 +3,7 @@ import Card from './Card';
 import Button from './Button';
 import Input from './Input';
 import {
-  m2Total,
+  superficiePresupuestable,
   redondearParaMostrar,
   resumenSector,
   sectorManual,
@@ -90,10 +90,10 @@ export const sectorInicial = (n, altoBabetaM) =>
   sectorManual({ n, largo: 10, ancho: 10, id: idNuevo(), ...(Number.isFinite(altoBabetaM) ? { altoBabetaM } : {}) });
 
 /**
- * m² que van al presupuesto: suma de los sectores incluidos, con margen, redondeada hacia arriba a
- * 0,5 m². Es la misma cifra que se muestra, así "134,5 m² × precio" coincide con el subtotal.
+ * m² que van al presupuesto: cada sector incluido con margen y redondeado hacia arriba a 0,5 m², y
+ * después la suma. Es la cifra que se muestra y la suma de las filas de mano de obra del PDF.
  */
-export const superficieAPresupuestar = (sectores, margen) => redondearParaMostrar(m2Total(sectores, margen) ?? 0) ?? 0;
+export const superficieAPresupuestar = (sectores, margen) => superficiePresupuestable(sectores, margen);
 
 /** Si hay que frenar el asistente: algún sector incluido con errores o nada para presupuestar. */
 export const sectoresListos = (sectores, margen) => {
@@ -275,7 +275,7 @@ const MedidorSectores = ({ sectores, onChange, margen, altoBabetaM, ubicacion, o
                     <td className="px-2 py-2 text-right whitespace-nowrap">{m(r.areaPlanta)}</td>
                     <td className="px-2 py-2 text-right whitespace-nowrap hidden sm:table-cell">{m(r.areaReal)}</td>
                     <td className="px-2 py-2 text-right whitespace-nowrap hidden sm:table-cell">{m(r.areaBabeta)}</td>
-                    <td className="px-2 py-2 text-right whitespace-nowrap">{m(r.m2ConMargen)}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap">{m(redondearParaMostrar(r.m2ConMargen))}</td>
                   </tr>
                 );
               })}
