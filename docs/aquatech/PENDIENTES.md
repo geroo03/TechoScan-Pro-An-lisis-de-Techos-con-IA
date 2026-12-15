@@ -21,6 +21,7 @@ Actualizado al terminar la Etapa 4 (8/12/2026). Cada punto dice quién lo tiene 
 
 ## Para Sebastián
 
+- [ ] **Medidor → panel de AquaTech (15/12/2026):** "Pasar al panel" manda la medición al panel de la web. El descuento del Plan no se pasa como descuento (el panel lo aplica a toda la mano de obra y el plan excluye la capa aisladora): va como nota para que Martín lo ajuste. IVA tampoco se pasa. Confirmar con Martín si prefiere mandar el presupuesto desde el medidor o desde el panel, para no tener dos PDF distintos.
 - [ ] **`01-contexto-negocio.md` dice "Precios por m²: NO hay"**, pero desde el 27/11/2026 están los 4 de arriba. Actualizarlo.
 - [ ] **Notificaciones por email y push en Configuración:** son interruptores sin nada detrás (no se mandan mails ni avisos). Decidir si se sacan.
 - [x] **Estados del proyecto:** ahora son borrador, enviado, aceptado y rechazado, con fecha. Los proyectos viejos se pasan solos (pendiente → borrador; en proceso y completado → aceptado, sin fecha de aceptado, así que no suman a "aceptados del mes").

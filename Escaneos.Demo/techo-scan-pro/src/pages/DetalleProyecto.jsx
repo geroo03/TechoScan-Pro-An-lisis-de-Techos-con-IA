@@ -25,6 +25,7 @@ import {
   textoNumero
 } from '../services/presupuestoPapel';
 import { compartirPDF, enlaceWhatsApp, puedeCompartirArchivos, textoEnvio } from '../services/whatsapp';
+import { enlacePanel, hayAlgoParaPanel } from '../services/panelAquaTech';
 
 // Íconos del marcador desde el paquete de Leaflet (no desde un CDN: así andan sin señal)
 delete L.Icon.Default.prototype._getIconUrl;
@@ -53,6 +54,12 @@ const MapIcon = ({ className }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+  </svg>
+);
+
+const PanelIcon = ({ className }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
   </svg>
 );
 
@@ -260,6 +267,15 @@ const DetalleProyecto = () => {
     }
   };
 
+  // Abre el panel de presupuestos de AquaTech con la medición cargada (Martín revisa precios y lo manda desde ahí)
+  const handlePanel = () => {
+    if (!hayAlgoParaPanel(modelo)) {
+      showToast('Incluí al menos un sector con m² (o un material) para pasarlo al panel.', 'error', 8000);
+      return;
+    }
+    window.open(enlacePanel(modelo), '_blank', 'noopener');
+  };
+
   if (loading) {
     return <Loading text="Cargando proyecto..." />;
   }
@@ -315,6 +331,9 @@ const DetalleProyecto = () => {
           </Button>
           <Button variant="secondary" onClick={() => handleDescargar(true)} loading={ocupado === 'anexo'} disabled={Boolean(ocupado)} icon={PrinterIcon}>
             Croquis (anexo)
+          </Button>
+          <Button variant="secondary" onClick={handlePanel} disabled={Boolean(ocupado)} icon={PanelIcon} title="Abre el panel de presupuestos de AquaTech con esta medición">
+            Pasar al panel
           </Button>
         </div>
       </div>
