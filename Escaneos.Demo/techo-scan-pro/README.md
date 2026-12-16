@@ -17,7 +17,7 @@ npm run build   # build de producción en dist/
 npm run preview # sirve dist/ para revisarla
 ```
 
-Se publica en Netlify con `netlify.toml` (build `npm run build`, carpeta `dist`).
+Publicada en **https://medidor.aquatechsolutions.com.ar/** con GitHub Pages: cada push a `main` con cambios de la app corre tests y build y publica (`.github/workflows/publicar.yml`, que agrega `CNAME` y un `404.html` con la app para que las rutas abran al recargar). DNS en Cloudflare: `CNAME medidor → geroo03.github.io`. La clave de Esri, si se usa, va como variable del repo `VITE_ESRI_API_KEY`. `netlify.toml` y `public/_headers` quedan por si algún día se pasa a Netlify.
 
 ## Variables de entorno
 
