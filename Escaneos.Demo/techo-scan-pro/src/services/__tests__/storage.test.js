@@ -6,6 +6,7 @@ describe('configuración', () => {
     const c = configuracionPorDefecto();
     expect(c.empresa).toMatchObject({ nombre: 'AquaTech Solutions', telefono: '351 613-4658', direccion: '' });
     expect(c.fiscal).toEqual({ condicion: '', ivaPorcentaje: null });
+    expect(c.medicion).toEqual({ margen: 0.2, altoBabetaM: 0.3 });
   });
 
   it('la config de la demo vieja se reemplaza y pierde margen, mano de obra e IVA 16%', () => {

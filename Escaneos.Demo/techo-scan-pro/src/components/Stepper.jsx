@@ -13,14 +13,15 @@ const Stepper = ({ steps, currentStep, onStepClick }) => {
             {/* Step circle */}
             <div 
               className={`
-                flex flex-col items-center gap-2
+                flex flex-col items-center gap-2 shrink-0
                 ${isClickable ? 'cursor-pointer' : 'cursor-not-allowed'}
               `}
               onClick={() => isClickable && onStepClick?.(index)}
+              aria-current={isCurrent ? 'step' : undefined}
             >
               <div 
                 className={`
-                  step-circle w-10 h-10 rounded-full flex items-center justify-center
+                  step-circle w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center
                   font-semibold text-sm border-2
                   ${isCompleted 
                     ? 'bg-primary-600 border-primary-600 text-white' 
@@ -40,8 +41,9 @@ const Stepper = ({ steps, currentStep, onStepClick }) => {
               </div>
               
               <div className="text-center">
+                {/* En el celular solo se lee el nombre del paso actual: con 6 pasos no entran todos */}
                 <p className={`
-                  text-xs font-medium
+                  text-xs font-medium ${isCurrent ? '' : 'hidden sm:block'}
                   ${isCurrent || isCompleted 
                     ? 'text-primary-600 dark:text-primary-400' 
                     : 'text-slate-400'
@@ -61,7 +63,7 @@ const Stepper = ({ steps, currentStep, onStepClick }) => {
             {index < steps.length - 1 && (
               <div 
                 className={`
-                  step-connector flex-1 mx-2
+                  step-connector flex-1 mx-1 sm:mx-2
                   ${isCompleted 
                     ? 'bg-primary-600' 
                     : 'bg-slate-300 dark:bg-slate-600'

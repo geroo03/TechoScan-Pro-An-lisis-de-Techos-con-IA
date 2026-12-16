@@ -110,6 +110,40 @@ body {
   z-index: 1;
 }
 
+/* Mapa de sectores: atribuciones que entren en un celular de 390 px */
+[data-mapa-sectores] .leaflet-control-attribution {
+  white-space: normal;
+  max-width: calc(100vw - 4rem);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+/* Número del sector sobre su polígono (mismo color que en la lista) */
+.leaflet-tooltip.etiqueta-sector {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.leaflet-tooltip.etiqueta-sector::before {
+  display: none;
+}
+
+.etiqueta-sector__numero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
 /* Three.js canvas */
 .three-canvas {
   border-radius: 0.75rem;

@@ -21,14 +21,21 @@ Se publica en Netlify con `netlify.toml` (build `npm run build`, carpeta `dist`)
 
 ## Variables de entorno
 
-Por ahora ninguna. Cuando se sumen servicios externos (mapa satelital, buscador de direcciones), las claves van en un `.env` con nombres `VITE_*` y se documentan en `.env.example` sin valores. **Una clave que usa el navegador queda a la vista de cualquiera:** tiene que estar restringida por dominio en el panel del proveedor. `.env` está en `.gitignore`.
+Todas opcionales: sin ninguna, la app funciona completa. Se cargan en un `.env` (copiá `.env.example`); `.env` está en `.gitignore`.
+
+| Variable | Para qué |
+| --- | --- |
+| `VITE_ESRI_API_KEY` | Opcional. Suma la capa "Satélite" (Esri World Imagery) al mapa del paso Medición, útil fuera del Gran Córdoba. Sin clave, esa capa no aparece. |
+
+**Una clave que usa el navegador queda a la vista de cualquiera:** tiene que estar restringida por dominio (referrer) en el panel del proveedor; para Esri, en ArcGIS Location Platform.
 
 ## Pantallas
 
 | Pantalla | Qué hace |
 | --- | --- |
 | Inicio | Resumen de proyectos y acceso rápido a un presupuesto nuevo. |
-| Nuevo presupuesto | Asistente en 5 pasos: foto (opcional), datos del cliente y del techo (largo × ancho), sistema, cálculo y resumen. Si un sistema elegido no tiene precio, lo avisa y no deja avanzar. |
+| Nuevo presupuesto | Asistente en 6 pasos: foto (opcional), datos del cliente y del techo, medición, sistema, cálculo y resumen. Si un sistema elegido no tiene precio, lo avisa y no deja avanzar. |
+| Paso Medición | Buscador de dirección (Nominatim, solo al apretar "Buscar" o Enter) y mapa con la ortofoto 2021 de IDECOR y las parcelas encima ("Calles" de OpenStreetMap para fuera del Gran Córdoba). "Dibujar sector" marca el contorno del techo tocando las esquinas: área y perímetro geodésicos (turf), nunca largo × ancho en grados. El perímetro precarga el largo con parapeto hasta que se edite a mano. Cada sector se ve con su número y color, igual que en la lista; los vértices se editan y el dibujo se borra sin perder el sector. Sin conexión (o si el mapa no carga) se avisa y se sigue en **modo manual**: largo × ancho por sector. Abajo, la tabla por sector y el total con margen. |
 | Proyectos | Lista con búsqueda y estado. |
 | Detalle | Datos, planta 2D, ubicación en el mapa, foto y descarga del PDF. |
 | Configuración | Datos de la empresa, condición fiscal e IVA (vacíos hasta que los defina el contador), precio por m² de cada sistema, respaldo en JSON y planilla CSV. |
@@ -50,10 +57,15 @@ src/
     storage.js       localStorage, configuración por defecto, respaldo y CSV
     csv.js           CSV seguro (escapa comillas y fórmulas)
     imagenes.js      compresión de fotos
+    medicion.js      fórmulas del medidor por sectores
+    geo.js           polígonos Leaflet ↔ GeoJSON, área y perímetro geodésicos
+    sectoresDibujo.js  un dibujo del mapa → sector (y vuelta a modo manual)
+    capasMapa.js     capas del mapa (IDECOR, OpenStreetMap, Esri con clave) y atribuciones
+    geocodificador.js  buscador de direcciones (Nominatim: 1 pedido por segundo, caché)
   context/AppContext.jsx  estado global y avisos
   pages/           Dashboard, NuevoEscaneo, Proyectos, DetalleProyecto, Configuracion
-  components/      botones, campos, tarjetas, layout
+  components/      botones, campos, tarjetas, layout, MedidorSectores y MapaSectores (mapa cargado aparte)
 public/            logos de AquaTech, favicon, _redirects
 ```
 
-React 18, Vite 8, Tailwind 3, React Router 7, Leaflet y jsPDF 4.
+React 18, Vite 8, Tailwind 3, React Router 7, Leaflet, leaflet-geoman (dibujo), turf (área y perímetro) y jsPDF 4. El mapa de sectores (geoman + turf) se descarga recién al llegar al paso Medición.

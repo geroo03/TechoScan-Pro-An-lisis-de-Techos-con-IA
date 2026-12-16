@@ -24,3 +24,11 @@ Actualizado al terminar la Etapa 1 (3/12/2026). Cada punto dice quién lo tiene 
 - [ ] **Estados del proyecto:** hoy son pendiente, en proceso y completado. La etapa 3 los cambia a borrador, enviado, aceptado y rechazado (`04-presupuesto-y-contrato.md`).
 - [ ] **Fotos en localStorage:** aunque se comprimen, unas 30 o 40 fotos llenan el espacio del navegador. Evaluar IndexedDB cuando se sumen fotos por sector.
 - [ ] **Finales de línea:** todo el repo usa CRLF. Conviene un `.gitattributes` para que npm y los editores no los cambien.
+
+## Mapa del medidor (Etapa 2)
+
+- [ ] **La ortofoto de IDECOR es de febrero de 2021** y cubre solo el Gran Córdoba. Construcciones posteriores no aparecen: en esos casos, modo manual o capa satelital de Esri. Revisar si IDECOR publica un vuelo más nuevo.
+- [ ] **Esri World Imagery está programado pero apagado:** falta crear la cuenta en ArcGIS Location Platform (Sebastián), generar una clave restringida por dominio (referrer) y cargarla como `VITE_ESRI_API_KEY` en Netlify. Confirmar que el volumen de AquaTech entra en el cupo gratis y la atribución que piden.
+- [ ] **Nominatim público no da garantías:** es un servicio comunitario, sin SLA, máximo 1 pedido por segundo y prohibido el autocompletado (la app lo respeta). Si se usa mucho o empieza a fallar, pasar a otro proveedor (Georef del Estado argentino, Google, etc.): la URL está en `src/services/geocodificador.js`. Si no encuentra, el usuario mueve el mapa a mano.
+- [ ] **Parcelas de IDECOR:** se dibujan desde zoom 15. Licencia CC BY-SA 4.0 (atribución visible en el mapa). Cuando la vista del mapa vaya al PDF (etapa 3), la atribución tiene que ir también ahí.
+- [ ] **Probar en obra con Martín:** dibujar 3 techos ya medidos con cinta y comparar los m².
