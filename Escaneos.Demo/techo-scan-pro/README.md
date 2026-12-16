@@ -17,7 +17,7 @@ npm run build   # build de producción en dist/
 npm run preview # sirve dist/ para revisarla
 ```
 
-Publicada en **https://medidor.aquatechsolutions.com.ar/** con GitHub Pages: cada push a `main` con cambios de la app corre tests y build y publica (`.github/workflows/publicar.yml`, que agrega `CNAME` y un `404.html` con la app para que las rutas abran al recargar). DNS en Cloudflare: `CNAME medidor → geroo03.github.io`. La clave de Esri, si se usa, va como variable del repo `VITE_ESRI_API_KEY`. `netlify.toml` y `public/_headers` quedan por si algún día se pasa a Netlify.
+Publicada dentro de la web de AquaTech: **https://aquatechsolutions.com.ar/medidor/**. La compila el workflow de `geroo03/AquaTechSolutions` (`deploy.yml`: en cada push ahí y todos los días a las 00:05) con `BASE_PATH=/medidor/` y la copia a `dist/medidor/`. Un cambio acá llega a la web en la próxima corrida (o corriendo ese workflow a mano). Este repo solo prueba (`.github/workflows/pruebas.yml`). Las rutas van con `#` (`/medidor/#/proyectos/3`, `HashRouter`) porque GitHub Pages no tiene reescrituras, y el service worker queda limitado a `/medidor/` para no tocar el resto del sitio. `netlify.toml` y `public/_headers` quedan por si algún día se publica aparte.
 
 ## Variables de entorno
 

@@ -19,7 +19,7 @@ const listarPublic = (dir, base = dir) =>
 export const listaPrecache = (archivosBuild, archivosPublic) =>
   [...new Set([...archivosBuild, ...archivosPublic, 'index.html'])]
     .filter((f) => !f.endsWith('.map') && !EXCLUIDOS.has(f) && f !== 'sw.js')
-    .map((f) => `/${f}`)
+    .map((f) => `./${f}`) // relativas al sw.js: sirve en / o en /medidor/
     .sort();
 
 /** Versión: cambia si cambia cualquier archivo (los del build traen hash en el nombre). */

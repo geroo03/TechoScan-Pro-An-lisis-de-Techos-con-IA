@@ -1,0 +1,48 @@
+name: Probar medidor
+
+# El medidor se publica dentro de la web de AquaTech, en https://aquatechsolutions.com.ar/medidor/:
+# lo compila el workflow de geroo03/AquaTechSolutions (en cada push ahí y todos los días a las 00:05).
+# Acá solo se prueba: tests, audit y build con la misma carpeta /medidor/.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Escaneos.Demo/techo-scan-pro/**'
+      - '.github/workflows/pruebas.yml'
+  pull_request:
+    paths:
+      - 'Escaneos.Demo/techo-scan-pro/**'
+      - '.github/workflows/pruebas.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Escaneos.Demo/techo-scan-pro
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Escaneos.Demo/techo-scan-pro/package-lock.json
+      - run: npm ci --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - name: Compilar para /medidor/
+        run: npm run build
+        env:
+          BASE_PATH: /medidor/

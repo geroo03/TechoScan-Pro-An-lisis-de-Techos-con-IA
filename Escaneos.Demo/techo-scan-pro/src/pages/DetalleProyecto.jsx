@@ -72,8 +72,10 @@ const ShareIcon = ({ className }) => (
 /** Imagen de /public como data URL para jsPDF (null si no hay o no carga) */
 const cargarImagen = async (ruta) => {
   if (!ruta) return null;
+  // Las rutas guardadas como "/logo-negro.png" son de public/: van relativas a donde está publicada la app
+  const url = ruta.startsWith('/') && !ruta.startsWith('//') ? `${import.meta.env.BASE_URL}${ruta.slice(1)}` : ruta;
   try {
-    const blob = await (await fetch(ruta)).blob();
+    const blob = await (await fetch(url)).blob();
     return await new Promise((resolve, reject) => {
       const lector = new FileReader();
       lector.onload = () => resolve(lector.result);

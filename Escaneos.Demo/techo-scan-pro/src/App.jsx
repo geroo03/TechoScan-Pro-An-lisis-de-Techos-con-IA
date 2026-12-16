@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
 import Layout from './components/Layout';
 import { 
@@ -10,9 +10,11 @@ import {
   Configuracion 
 } from './pages';
 
+// HashRouter (/medidor/#/proyectos/3): las rutas no dependen del servidor, así anda dentro de la web
+// de AquaTech (GitHub Pages no tiene reescrituras) y al recargar cualquier pantalla.
 function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <AppProvider>
         <Layout>
           <Routes>
@@ -24,7 +26,7 @@ function App() {
           </Routes>
         </Layout>
       </AppProvider>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 

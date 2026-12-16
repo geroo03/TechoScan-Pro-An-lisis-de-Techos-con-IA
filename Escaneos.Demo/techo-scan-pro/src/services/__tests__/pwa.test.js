@@ -5,7 +5,7 @@ import { armarSW, listaPrecache, versionDe } from '../../../pwa/plugin.js';
 describe('service worker (build)', () => {
   it('lista de archivos: con index.html, sin mapas de código ni config del hosting', () => {
     expect(listaPrecache(['assets/a.js', 'assets/a.js.map', 'index.html'], ['_redirects', '_headers', 'icons/i.png', 'logo.png']))
-      .toEqual(['/assets/a.js', '/icons/i.png', '/index.html', '/logo.png']);
+      .toEqual(['./assets/a.js', './icons/i.png', './index.html', './logo.png']);
   });
 
   it('la versión cambia si cambia un archivo', () => {

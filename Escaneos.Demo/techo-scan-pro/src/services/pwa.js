@@ -13,7 +13,9 @@ const avisar = () => window.dispatchEvent(new CustomEvent(EVENTO_NUEVA_VERSION))
 export const registrarServiceWorker = async () => {
   if (!('serviceWorker' in navigator)) return;
   try {
-    registro = await navigator.serviceWorker.register('/sw.js');
+    // Relativo a la app: en la web de AquaTech vive en /medidor/ y no tiene que tocar el resto del sitio
+    const base = import.meta.env.BASE_URL;
+    registro = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base });
   } catch (error) {
     console.error('No se pudo registrar el service worker:', error);
     return;

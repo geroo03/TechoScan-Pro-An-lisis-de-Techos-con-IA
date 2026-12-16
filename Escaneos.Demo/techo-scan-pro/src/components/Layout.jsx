@@ -90,8 +90,8 @@ const Layout = ({ children }) => {
           {/* Logo */}
           <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-200 dark:border-slate-700">
             <div>
-              <img src="/logo-negro.png" alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto dark:hidden" />
-              <img src="/logo-blanco.png" alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto hidden dark:block" />
+              <img src={`${import.meta.env.BASE_URL}logo-negro.png`} alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto dark:hidden" />
+              <img src={`${import.meta.env.BASE_URL}logo-blanco.png`} alt="AquaTech Solutions" width="130" height="50" className="h-10 w-auto hidden dark:block" />
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Medidor y presupuestos</p>
             </div>
             
@@ -168,8 +168,8 @@ const Layout = ({ children }) => {
             </button>
             
             <div className="flex items-center gap-2">
-              <img src="/logo-negro.png" alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto dark:hidden" />
-              <img src="/logo-blanco.png" alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto hidden dark:block" />
+              <img src={`${import.meta.env.BASE_URL}logo-negro.png`} alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto dark:hidden" />
+              <img src={`${import.meta.env.BASE_URL}logo-blanco.png`} alt="AquaTech Solutions" width="104" height="40" className="h-8 w-auto hidden dark:block" />
             </div>
             
             <button

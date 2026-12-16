@@ -61,13 +61,15 @@ self.addEventListener('fetch', (event) => {
 
   // Páginas de la app: siempre la app instalada (anda sin señal; las rutas las resuelve React)
   if (request.mode === 'navigate' && url.origin === self.location.origin) {
-    event.respondWith((async () => (await caches.match('/index.html', { ignoreVary: true })) || fetch(request))());
+    event.respondWith((async () => (await caches.match(new URL('./index.html', self.location).href, { ignoreVary: true })) || fetch(request))());
     return;
   }
   // Archivos de la app: primero lo instalado. ignoreVary: el servidor responde "Vary: Origin" y los
   // scripts de módulo se piden con Origin; sin esto la copia instalada no coincide y sin señal falla.
   if (url.origin === self.location.origin) {
-    if (url.pathname === '/sw.js') return;
+    if (url.pathname === self.location.pathname) return;
+    // Fuera de la carpeta de la app (ej.: el panel de presupuestos de la web): directo a la red
+    if (!url.href.startsWith(self.registration.scope)) return;
     event.respondWith((async () => (await caches.match(request, { ignoreVary: true })) || fetch(request))());
     return;
   }
