@@ -106,6 +106,8 @@ export const armarPresupuesto = (proyecto, config) => {
       const nombre = sector.sinMedicion ? sector.nombre : `Sector ${n} - ${sector.nombre || 'Sin nombre'}`;
       filasManoDeObra.push({
         detalle: `${nombre}: ${sistema.nombre}`,
+        sector: nombre,
+        sistema: sistema.nombre,
         idSistema: sistema.id,
         cantidad: m2,
         unidad: 'm²',
