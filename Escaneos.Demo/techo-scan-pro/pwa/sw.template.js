@@ -81,5 +81,5 @@ self.addEventListener('fetch', (event) => {
   if (HOSTS_FUENTES.includes(url.hostname)) {
     event.respondWith(guardadoYActualizar(event, CACHE_FUENTES, 30));
   }
-  // El resto (Nominatim, OpenStreetMap, Esri) va directo a la red
+  // El resto (buscador Georef, OpenStreetMap, Esri) va directo a la red
 });

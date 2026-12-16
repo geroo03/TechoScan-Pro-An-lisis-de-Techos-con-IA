@@ -180,6 +180,8 @@ const MapaSectores = ({ sectores, onChange, crearSector, ubicacion, onUbicacionC
   const [buscando, setBuscando] = useState(false);
   const [bloqueado, setBloqueado] = useState(false);
   const [mensaje, setMensaje] = useState(null); // { tipo: 'ok' | 'error', texto }
+  const [ubicando, setUbicando] = useState(false);
+  const [opciones, setOpciones] = useState([]); // otras coincidencias de la búsqueda
   const [teselas, setTeselas] = useState({ cargadas: 0, errores: 0 });
   const mapaRef = useRef(null);
   const controlRef = useRef(null);
@@ -227,18 +229,48 @@ const MapaSectores = ({ sectores, onChange, crearSector, ubicacion, onUbicacionC
     setTimeout(() => setBloqueado(false), ESPERA_BOTON_BUSCAR_MS);
     try {
       const resultados = await buscarDireccion(texto);
+      setOpciones(resultados.length > 1 ? resultados : []);
       if (resultados.length === 0) {
-        setMensaje({ tipo: 'error', texto: 'No encontramos esa dirección en el Gran Córdoba. Probá con calle y número (ej.: "Caseros 1191, Córdoba") o mové el mapa a mano.' });
+        setMensaje({ tipo: 'error', texto: 'No encontramos esa dirección. Probá con calle y altura (ej.: "Caseros 1191, Córdoba"), tocá "Usar mi ubicación" si estás en la obra, o mové el mapa a mano.' });
       } else {
-        const [r] = resultados;
-        mapaRef.current?.setView([r.lat, r.lng], ZOOM_INICIAL);
-        setMensaje({ tipo: 'ok', texto: `Centrado en: ${r.nombre.split(',').slice(0, 3).join(',')}. Si no es el techo, mové el mapa a mano.` });
+        irA(resultados[0]);
       }
     } catch (error) {
       setMensaje({ tipo: 'error', texto: error.message });
     } finally {
       setBuscando(false);
     }
+  };
+
+  const irA = (r) => {
+    mapaRef.current?.setView([r.lat, r.lng], ZOOM_INICIAL);
+    setMensaje({ tipo: 'ok', texto: `Centrado en ${r.nombre}. La altura es aproximada: si no es el techo, mové el mapa a mano.` });
+  };
+
+  // Ubicación del celular (GPS): lo más preciso cuando Martín está en la obra
+  const usarMiUbicacion = () => {
+    if (!navigator.geolocation) {
+      setMensaje({ tipo: 'error', texto: 'Este navegador no da la ubicación. Buscá la dirección o mové el mapa a mano.' });
+      return;
+    }
+    setUbicando(true);
+    setMensaje(null);
+    setOpciones([]);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setUbicando(false);
+        mapaRef.current?.setView([coords.latitude, coords.longitude], ZOOM_INICIAL);
+        const metros = Math.round(coords.accuracy || 0);
+        setMensaje({ tipo: 'ok', texto: `Centrado en tu ubicación${metros ? ` (precisión de unos ${metros} m)` : ''}. Si no es el techo, mové el mapa a mano.` });
+      },
+      (error) => {
+        setUbicando(false);
+        setMensaje({ tipo: 'error', texto: error.code === 1
+          ? 'No diste permiso de ubicación. Activalo para esta página en el navegador (candado al lado de la dirección) o buscá la dirección.'
+          : 'No se pudo obtener la ubicación. Probá afuera o con el GPS prendido, o buscá la dirección.' });
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
   };
 
   const fueraDeFoto = capa.id === 'idecor' && !dentroGranCordoba(centro.lat, centro.lng);
@@ -265,11 +297,24 @@ const MapaSectores = ({ sectores, onChange, crearSector, ubicacion, onUbicacionC
             Buscar
           </Button>
         </div>
+        <Button type="button" variant="secondary" className="min-h-11 w-full sm:w-auto" loading={ubicando} onClick={usarMiUbicacion}>
+          Usar mi ubicación (estoy en la obra)
+        </Button>
+        {opciones.length > 1 && (
+          <div className="space-y-1" aria-label="Otras coincidencias">
+            <p className="text-xs text-slate-500 dark:text-slate-400">¿No es esa? Elegí la localidad:</p>
+            <div className="flex flex-wrap gap-2">
+              {opciones.map((r) => (
+                <button key={r.nombre} type="button" onClick={() => irA(r)}
+                  className="min-h-9 px-3 rounded-full border border-slate-300 dark:border-slate-600 text-sm text-slate-700 dark:text-slate-200">
+                  {r.nombre}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Búsqueda: Nominatim, datos ©{' '}
-          <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
-            colaboradores de OpenStreetMap
-          </a>{' '}(ODbL).
+          Búsqueda: Georef, datos.gob.ar (altura aproximada sobre la cuadra).
         </p>
         {mensaje && (
           <p role={mensaje.tipo === 'error' ? 'alert' : 'status'}

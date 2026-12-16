@@ -1,35 +1,47 @@
-// Buscador de direcciones con Nominatim público (OpenStreetMap).
-// Política de uso: https://operations.osmfoundation.org/policies/nominatim/
-// - Máximo 1 pedido por segundo: acá se espera lo que falte antes de cada pedido.
-// - Prohibido el autocompletado: la interfaz busca solo al apretar "Buscar" o Enter.
-// - Resultados en caché en memoria (misma búsqueda = sin pedido nuevo).
-// - Atribución ODbL de OpenStreetMap visible junto al buscador.
-// Para cambiar de proveedor, cambiá URL_GEOCODIFICADOR y adaptá `buscarDireccion`.
+// Buscador de direcciones con Georef (API del Gobierno de Argentina, datos.gob.ar), el mismo del
+// panel de presupuestos. Interpola la altura sobre la cuadra: "Caseros 1191" cae en esa cuadra, no en
+// el centro. Nominatim (OpenStreetMap) casi no tiene alturas en Córdoba y mandaba al centro.
+// - Hace falta la altura ("Caseros 1191"); lo que va después de la coma filtra la localidad.
+// - Primero los resultados del Gran Córdoba, sin repetidos, máximo 5.
+// - Resultados en caché en memoria (misma búsqueda = sin pedido nuevo) y 1 pedido por segundo.
+import { dentroGranCordoba } from './capasMapa';
 
-export const URL_GEOCODIFICADOR = 'https://nominatim.openstreetmap.org/search';
-/**
- * Caja del Gran Córdoba (oeste, norte, este, sur). Siempre se manda con bounded=1:
- * sin esto "Caseros 1191, Córdoba" devuelve un resultado en Río Cuarto.
- */
-export const VIEWBOX_CORDOBA = '-64.33,-31.30,-64.05,-31.53';
+export const URL_GEOCODIFICADOR = 'https://apis.datos.gob.ar/georef/api/direcciones';
 /** Espera mínima entre pedidos, en milisegundos. */
 export const ESPERA_ENTRE_PEDIDOS_MS = 1000;
 
-/** URL del pedido para un texto. Exportada para los tests. */
-export const urlBusqueda = (texto) => {
-  const params = new URLSearchParams({
-    q: texto,
-    format: 'jsonv2',
-    countrycodes: 'ar',
-    'accept-language': 'es',
-    limit: '5',
-    viewbox: VIEWBOX_CORDOBA,
-    bounded: '1',
-  });
+/** URL del pedido para la calle con altura. Exportada para los tests. */
+export const urlBusqueda = (calle) => {
+  const params = new URLSearchParams({ direccion: calle, provincia: 'Córdoba', max: '10' });
   return `${URL_GEOCODIFICADOR}?${params.toString()}`;
 };
 
 const normalizar = (texto) => String(texto ?? '').trim().replace(/\s+/g, ' ');
+const plegar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Respuesta de Georef → [{ lat, lng, nombre }], filtrada por la localidad pedida y ordenada. */
+export const leerRespuesta = (datos, pista = '') => {
+  const lugares = (datos?.direcciones || [])
+    .filter((d) => Number.isFinite(d?.ubicacion?.lat) && Number.isFinite(d?.ubicacion?.lon))
+    .map((d) => {
+      const localidad = d.localidad_censal?.nombre || d.departamento?.nombre || '';
+      const calle = String(d.nomenclatura || '').split(',')[0];
+      return {
+        lat: d.ubicacion.lat,
+        lng: d.ubicacion.lon,
+        nombre: [calle, localidad].filter(Boolean).join(', '),
+        donde: plegar(`${localidad} ${d.departamento?.nombre || ''}`),
+      };
+    });
+  const p = plegar(pista).trim();
+  const coinciden = p ? lugares.filter((l) => p.split(/\s+/).every((w) => l.donde.includes(w))) : lugares;
+  const unicos = new Map();
+  for (const l of (coinciden.length ? coinciden : lugares)
+    .sort((a, b) => Number(dentroGranCordoba(b.lat, b.lng)) - Number(dentroGranCordoba(a.lat, a.lng)))) {
+    if (!unicos.has(l.nombre)) unicos.set(l.nombre, { lat: l.lat, lng: l.lng, nombre: l.nombre });
+  }
+  return [...unicos.values()].slice(0, 5);
+};
 
 /**
  * Crea un buscador con su propia caché y su propio bloqueo entre pedidos.
@@ -45,27 +57,28 @@ export const crearBuscador = ({
   let cola = Promise.resolve();
 
   const pedir = async (texto) => {
+    const [calle, ...resto] = texto.split(',').map((s) => s.trim()).filter(Boolean);
+    if (!/\d/.test(calle || '')) {
+      throw new Error('Poné la calle con la altura, por ejemplo "Caseros 1191". O tocá "Usar mi ubicación" si estás en la obra.');
+    }
     const falta = ultimoPedido + ESPERA_ENTRE_PEDIDOS_MS - ahora();
     if (falta > 0) await esperar(falta);
     ultimoPedido = ahora();
     let respuesta;
     try {
-      respuesta = await fetchImpl(urlBusqueda(texto), { headers: { Accept: 'application/json' } });
+      respuesta = await fetchImpl(urlBusqueda(calle), { headers: { Accept: 'application/json' } });
     } catch {
-      throw new Error('No se pudo buscar la dirección: revisá la conexión. Podés mover el mapa a mano.');
+      throw new Error('No se pudo buscar la dirección: revisá la conexión. Podés usar tu ubicación o mover el mapa a mano.');
     }
     if (!respuesta.ok) {
       throw new Error(`El buscador no respondió (error ${respuesta.status}). Probá de nuevo en un rato o mové el mapa a mano.`);
     }
-    const datos = await respuesta.json();
-    return (Array.isArray(datos) ? datos : [])
-      .map((r) => ({ lat: Number(r.lat), lng: Number(r.lon), nombre: r.display_name || '' }))
-      .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+    return leerRespuesta(await respuesta.json(), resto.join(' '));
   };
 
   /**
-   * Busca una dirección en el Gran Córdoba. Devuelve una lista (vacía si no encontró) de
-   * { lat, lng, nombre }. Los pedidos se encolan para respetar 1 por segundo.
+   * Busca una dirección en la provincia de Córdoba (primero el Gran Córdoba). Devuelve una lista
+   * (vacía si no encontró) de { lat, lng, nombre }. Los pedidos se encolan (1 por segundo).
    */
   const buscarDireccion = (texto) => {
     const clave = normalizar(texto).toLowerCase();
