@@ -44,6 +44,12 @@ Todas opcionales: sin ninguna, la app funciona completa. Se cargan en un `.env` 
 
 Una fila de mano de obra por sector incluido y sistema: m² del sector con margen (redondeados hacia arriba a 0,5) × precio por m² del sistema. El total de m² es la suma de esos valores redondeados, así la pantalla y el PDF coinciden. Cliente del Plan: 50% de descuento sobre la mano de obra (no sobre materiales; la capa aisladora queda afuera hasta que Martín confirme). Los materiales se cargan a mano en el detalle. Sin factores de dificultad ni margen: el precio por m² es el de Martín. Los materiales no se calculan solos (no hay rendimientos confirmados). El IVA se suma solo si hay un porcentaje cargado en Configuración. Los precios iniciales son los publicados el 27/11/2026 para techos vírgenes; se editan en Configuración. Ver `src/services/presupuestoPapel.js`.
 
+## App instalable (PWA)
+
+Se instala desde Chrome en Android (menú ⋮ → Agregar a pantalla principal) y funciona sin señal: carga, medición manual, guardado, PDF y lista de proyectos. Guarda las fotos aéreas de IDECOR ya vistas. Cuando hay una versión nueva avisa con un botón "Actualizar" (no se recarga sola). Si Android cierra la app a mitad de un presupuesto, al volver se recupera lo cargado.
+
+El service worker se genera solo en el build (`pwa/plugin.js` + `pwa/sw.template.js`): en `npm run dev` no se registra. Para probarlo: `npm run build && npx vite preview`. Detalle y recomendación sobre Play Store: `docs/aquatech/05-instalable-android.md`.
+
 ## Dónde se guardan los datos
 
 En el `localStorage` del navegador: si se borran los datos del navegador, se pierde todo. Por eso en Configuración está **Descargar respaldo** (un JSON con proyectos y configuración) e **Importar respaldo**. Las fotos se achican a 1600 px antes de guardarlas. Si el almacenamiento se llena, la app avisa y no da el proyecto por guardado.
@@ -67,10 +73,13 @@ src/
     croquis.js       imagen del croquis: encuadre, teselas, sectores con trama, escala y norte
     estados.js       borrador, enviado, aceptado, rechazado (con fecha) y aceptados del mes
     whatsapp.js      teléfono argentino para wa.me, texto del envío y Web Share API
+    pwa.js           registro del service worker, aviso de versión nueva, almacenamiento persistente
+    borrador.js      borrador del presupuesto en carga (se recupera si se cierra la app)
   context/AppContext.jsx  estado global y avisos
   pages/           Dashboard, NuevoEscaneo, Proyectos, DetalleProyecto, Configuracion
   components/      botones, campos, tarjetas, layout, MedidorSectores y MapaSectores (mapa cargado aparte)
-public/            logos de AquaTech, favicon, _redirects
+pwa/               plugin de Vite que arma el service worker (sw.template.js)
+public/            logos e íconos de AquaTech, manifest, _redirects y _headers (Netlify)
 ```
 
 React 18, Vite 8, Tailwind 3, React Router 7, Leaflet, leaflet-geoman (dibujo), turf (área y perímetro) y jsPDF 4. El mapa de sectores (geoman + turf) se descarga recién al llegar al paso Medición.

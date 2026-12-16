@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AvisosApp from './AvisosApp';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import Toast from './Toast';
@@ -96,6 +97,7 @@ const Layout = ({ children }) => {
             
             {/* Close button mobile */}
             <button 
+              aria-label="Cerrar menú"
               className="ml-auto lg:hidden p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
               onClick={() => setSidebarOpen(false)}
             >
@@ -159,6 +161,7 @@ const Layout = ({ children }) => {
           <div className="flex items-center justify-between px-4 py-3">
             <button
               onClick={() => setSidebarOpen(true)}
+              aria-label="Abrir menú"
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
             >
               <MenuIcon className="w-6 h-6 text-slate-600 dark:text-slate-300" />
@@ -171,6 +174,7 @@ const Layout = ({ children }) => {
             
             <button
               onClick={() => setDarkMode(!darkMode)}
+              aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}
               className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700"
             >
               {darkMode ? (
@@ -183,6 +187,8 @@ const Layout = ({ children }) => {
         </header>
 
         {/* Page content */}
+        {/* Avisos arriba del contenido: no tapan los botones del asistente */}
+        <AvisosApp />
         <main className="p-4 lg:p-8">
           {children}
         </main>

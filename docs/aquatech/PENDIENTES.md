@@ -1,6 +1,6 @@
 # Pendientes: lo que necesita datos de Martín o de Sebastián
 
-Actualizado al terminar la Etapa 3 (8/12/2026). Cada punto dice quién lo tiene que definir.
+Actualizado al terminar la Etapa 4 (8/12/2026). Cada punto dice quién lo tiene que definir.
 
 ## Para confirmar con Martín
 
@@ -24,7 +24,7 @@ Actualizado al terminar la Etapa 3 (8/12/2026). Cada punto dice quién lo tiene 
 - [ ] **`01-contexto-negocio.md` dice "Precios por m²: NO hay"**, pero desde el 27/11/2026 están los 4 de arriba. Actualizarlo.
 - [ ] **Notificaciones por email y push en Configuración:** son interruptores sin nada detrás (no se mandan mails ni avisos). Decidir si se sacan.
 - [x] **Estados del proyecto:** ahora son borrador, enviado, aceptado y rechazado, con fecha. Los proyectos viejos se pasan solos (pendiente → borrador; en proceso y completado → aceptado, sin fecha de aceptado, así que no suman a "aceptados del mes").
-- [ ] **Fotos en localStorage:** aunque se comprimen, unas 30 o 40 fotos llenan el espacio del navegador. Evaluar IndexedDB cuando se sumen fotos por sector.
+- [ ] **Fotos en localStorage:** aunque se comprimen, unas 30 o 40 fotos llenan el espacio del navegador (y el borrador en carga también usa ese espacio). Evaluar IndexedDB cuando se sumen fotos por sector.
 - [ ] **Finales de línea:** todo el repo usa CRLF. Conviene un `.gitattributes` para que npm y los editores no los cambien.
 
 ## Mapa del medidor (Etapa 2)
@@ -42,3 +42,11 @@ Actualizado al terminar la Etapa 3 (8/12/2026). Cada punto dice quién lo tiene 
 - [ ] **El PDF pesa ~200-400 KB** por la foto del croquis. Si WhatsApp o los clientes se quejan, bajar la calidad del JPEG en `src/services/croquis.js`.
 - [ ] **El croquis llega hasta zoom 21:** en techos chicos la casa ocupa una parte de la foto. Más cerca, la ortofoto de 2021 se ve borrosa.
 - [ ] **Teléfonos sin característica** (solo 7 dígitos) no arman el link de wa.me: se abre WhatsApp para elegir el contacto.
+
+## App instalable (Etapa 4)
+
+- [ ] **Instalarla en el celular de Martín** desde Chrome y probar en la obra: abrir sin señal, cargar un presupuesto, sacar una foto (que vuelva con lo cargado) y mandar el PDF.
+- [ ] **El ícono es la "A" del logo en PNG ampliada** (el logo original mide 759 × 294 px). Si se ve borrosa en el celular, pedir el logo en SVG o en alta resolución.
+- [ ] **Netlify:** confirmar que el deploy toma `public/_headers` (`sw.js` sin caché). Si no, las versiones nuevas tardan en llegar.
+- [ ] **Play Store:** no por ahora (ver `05-instalable-android.md`). Si se decide, hace falta cuenta de Google Play, dominio propio y 12 testers durante 14 días.
+- [ ] **Mapa sin señal:** solo anda en las zonas que ya se miraron con señal. Si hace falta, sumar un botón "Guardar mapa de esta zona" (revisar antes los términos de IDECOR).

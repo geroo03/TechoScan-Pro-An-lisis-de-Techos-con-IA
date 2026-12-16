@@ -3,6 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import marcador2x from 'leaflet/dist/images/marker-icon-2x.png';
+import marcador from 'leaflet/dist/images/marker-icon.png';
+import sombraMarcador from 'leaflet/dist/images/marker-shadow.png';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input, Select, Loading } from '../components';
 import {
@@ -23,13 +26,9 @@ import {
 } from '../services/presupuestoPapel';
 import { compartirPDF, enlaceWhatsApp, puedeCompartirArchivos, textoEnvio } from '../services/whatsapp';
 
-// Fix para iconos de Leaflet
+// Íconos del marcador desde el paquete de Leaflet (no desde un CDN: así andan sin señal)
 delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
-});
+L.Icon.Default.mergeOptions({ iconRetinaUrl: marcador2x, iconUrl: marcador, shadowUrl: sombraMarcador });
 
 // Iconos
 const ArrowLeftIcon = ({ className }) => (
