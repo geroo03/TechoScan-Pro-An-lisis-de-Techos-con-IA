@@ -53,6 +53,14 @@ const ArrowRightIcon = ({ className }) => (
   </svg>
 );
 
+// Estados del presupuesto (services/estados.js) con su color en el gráfico
+const FILAS_ESTADO = [
+  { clave: 'borradores', nombre: 'Borradores', color: 'bg-slate-400' },
+  { clave: 'enviados', nombre: 'Enviados', color: 'bg-blue-500' },
+  { clave: 'aceptados', nombre: 'Aceptados', color: 'bg-emerald-500' },
+  { clave: 'rechazados', nombre: 'Rechazados', color: 'bg-red-500' },
+];
+
 const Dashboard = () => {
   const { proyectos, loading, obtenerEstadisticas, exportarCSV } = useApp();
 
@@ -86,8 +94,8 @@ const Dashboard = () => {
       textColor: 'text-amber-600 dark:text-amber-400'
     },
     {
-      title: 'Completados',
-      value: stats.proyectosCompletados,
+      title: 'Aceptados este mes',
+      value: stats.aceptadosDelMes,
       icon: CheckIcon,
       color: 'bg-violet-500',
       textColor: 'text-violet-600 dark:text-violet-400'
@@ -142,54 +150,24 @@ const Dashboard = () => {
 
       {/* Estado de proyectos */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card title="Estado de Proyectos" icon={ChartIcon} className="lg:col-span-1">
+        <Card title="Estado de los presupuestos" icon={ChartIcon} className="lg:col-span-1">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-amber-500" />
-                <span className="text-sm text-slate-600 dark:text-slate-300">Pendientes</span>
+            {FILAS_ESTADO.map(({ clave, nombre, color }) => (
+              <div key={clave} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className={`w-3 h-3 rounded-full ${color}`} />
+                  <span className="text-sm text-slate-600 dark:text-slate-300">{nombre}</span>
+                </div>
+                <span className="font-semibold text-slate-900 dark:text-white">{stats[clave]}</span>
               </div>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {stats.proyectosPendientes}
-              </span>
-            </div>
-            
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-blue-500" />
-                <span className="text-sm text-slate-600 dark:text-slate-300">En Proceso</span>
-              </div>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {stats.proyectosEnProceso}
-              </span>
-            </div>
-            
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-emerald-500" />
-                <span className="text-sm text-slate-600 dark:text-slate-300">Completados</span>
-              </div>
-              <span className="font-semibold text-slate-900 dark:text-white">
-                {stats.proyectosCompletados}
-              </span>
-            </div>
+            ))}
 
-            {/* Progress bar visual */}
             {stats.totalProyectos > 0 && (
               <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
                 <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden flex">
-                  <div 
-                    className="h-full bg-emerald-500" 
-                    style={{ width: `${(stats.proyectosCompletados / stats.totalProyectos) * 100}%` }}
-                  />
-                  <div 
-                    className="h-full bg-blue-500" 
-                    style={{ width: `${(stats.proyectosEnProceso / stats.totalProyectos) * 100}%` }}
-                  />
-                  <div 
-                    className="h-full bg-amber-500" 
-                    style={{ width: `${(stats.proyectosPendientes / stats.totalProyectos) * 100}%` }}
-                  />
+                  {FILAS_ESTADO.map(({ clave, color }) => (
+                    <div key={clave} className={`h-full ${color}`} style={{ width: `${(stats[clave] / stats.totalProyectos) * 100}%` }} />
+                  ))}
                 </div>
               </div>
             )}

@@ -2,6 +2,8 @@
 import { preciosIniciales } from './calculations';
 import { BABETA_POR_DEFECTO, MARGEN_POR_DEFECTO } from './medicion';
 import { armarCSV } from './csv';
+import { ESTADO_INICIAL, aceptadosDelMes, cambioDeEstado, migrarEstado, nombreEstado } from './estados';
+import { VALIDEZ_POR_DEFECTO, siguienteNumero } from './presupuestoPapel';
 
 const STORAGE_KEYS = {
   PROYECTOS: 'techoscan_proyectos',
@@ -16,11 +18,26 @@ const guardarOFallar = (ok) => {
   if (!ok) throw new Error(MENSAJE_GUARDADO);
 };
 
+/**
+ * Pone al día proyectos guardados con versiones anteriores: estados nuevos (borrador, enviado,
+ * aceptado, rechazado) y número correlativo, asignado por fecha de creación a los que no tienen.
+ */
+export const migrarProyectos = (proyectos = []) => {
+  const conEstado = proyectos.map((p) => (p.estado === migrarEstado(p.estado) ? p : { ...p, estado: migrarEstado(p.estado) }));
+  const sinNumero = conEstado
+    .filter((p) => !Number.isInteger(p.numero))
+    .sort((a, b) => String(a.fechaCreacion || '').localeCompare(String(b.fechaCreacion || '')));
+  if (sinNumero.length === 0) return conEstado;
+  let siguiente = siguienteNumero(conEstado);
+  const numeros = new Map(sinNumero.map((p) => [p, siguiente++]));
+  return conEstado.map((p) => (numeros.has(p) ? { ...p, numero: numeros.get(p) } : p));
+};
+
 // Proyectos/Escaneos
 export const getProyectos = () => {
   try {
     const data = localStorage.getItem(STORAGE_KEYS.PROYECTOS);
-    return data ? JSON.parse(data) : [];
+    return data ? migrarProyectos(JSON.parse(data)) : [];
   } catch (error) {
     console.error('Error al leer proyectos:', error);
     return [];
@@ -39,11 +56,13 @@ export const saveProyectos = (proyectos) => {
 
 export const addProyecto = (proyecto) => {
   const proyectos = getProyectos();
+  const ahora = new Date();
   const nuevoProyecto = {
     ...proyecto,
-    id: Date.now().toString(),
-    fechaCreacion: new Date().toISOString(),
-    estado: 'pendiente'
+    id: ahora.getTime().toString(),
+    numero: siguienteNumero(proyectos),
+    fechaCreacion: ahora.toISOString(),
+    ...cambioDeEstado(null, ESTADO_INICIAL, ahora)
   };
   proyectos.unshift(nuevoProyecto);
   guardarOFallar(saveProyectos(proyectos));
@@ -98,6 +117,13 @@ export const configuracionPorDefecto = () => ({
   medicion: {
     margen: MARGEN_POR_DEFECTO,
     altoBabetaM: BABETA_POR_DEFECTO
+  },
+  // Presupuesto en papel (docs/aquatech/04-presupuesto-y-contrato.md). La tolerancia la define Martín:
+  // sin valor, la leyenda del croquis la deja en blanco.
+  presupuesto: {
+    validezDias: VALIDEZ_POR_DEFECTO,
+    toleranciaPct: null,
+    formaPagoHabitual: ''
   },
   notificaciones: {
     email: true,
@@ -167,18 +193,18 @@ export const getEstadisticas = () => {
   const proyectos = getProyectos();
   
   const totalProyectos = proyectos.length;
-  const proyectosPendientes = proyectos.filter(p => p.estado === 'pendiente').length;
-  const proyectosCompletados = proyectos.filter(p => p.estado === 'completado').length;
-  const proyectosEnProceso = proyectos.filter(p => p.estado === 'en_proceso').length;
+  const porEstado = (estado) => proyectos.filter(p => p.estado === estado).length;
   
   const superficieTotal = proyectos.reduce((acc, p) => acc + (p.superficie || 0), 0);
   const presupuestoTotal = proyectos.reduce((acc, p) => acc + (p.presupuesto?.total || 0), 0);
   
   return {
     totalProyectos,
-    proyectosPendientes,
-    proyectosCompletados,
-    proyectosEnProceso,
+    borradores: porEstado('borrador'),
+    enviados: porEstado('enviado'),
+    aceptados: porEstado('aceptado'),
+    rechazados: porEstado('rechazado'),
+    aceptadosDelMes: aceptadosDelMes(proyectos).length,
     superficieTotal,
     presupuestoTotal
   };
@@ -193,7 +219,7 @@ export const exportProyectosCSV = () => {
   }
   
   const headers = [
-    'ID',
+    'N°',
     'Cliente',
     'Dirección',
     'Tipo de Techo',
@@ -205,12 +231,12 @@ export const exportProyectosCSV = () => {
   ];
   
   const rows = proyectos.map(p => [
-    p.id,
+    p.numero ?? '',
     p.cliente?.nombre || '',
     p.ubicacion?.direccion || '',
     p.techo?.tipo || '',
     p.superficie || 0,
-    p.estado,
+    nombreEstado(p.estado),
     (p.presupuesto?.detalleTrabajos || []).map(t => t.nombre).join('; '),
     p.presupuesto?.total ?? '',
     p.fechaCreacion ? new Date(p.fechaCreacion).toLocaleDateString('es-AR') : ''

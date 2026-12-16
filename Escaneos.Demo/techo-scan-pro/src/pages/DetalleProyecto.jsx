@@ -1,19 +1,27 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useApp } from '../context/AppContext';
-import { redondearParaMostrar, resumenSector } from '../services/medicion';
-import { Card, Button, Select, StatusBadge, Modal, Loading } from '../components';
-import { 
-  SISTEMAS,
-  TIPOS_TECHO, 
+import { Card, Button, Input, Select, Loading } from '../components';
+import {
+  TIPOS_TECHO,
   CONDICIONES_TECHO,
-  textoGarantia,
+  formatearFecha,
   formatearMoneda,
   formatearSuperficie
 } from '../services/calculations';
+import { ESTADOS, cambioDeEstado, fechaDelEstado } from '../services/estados';
+import {
+  TEXTO_DESCUENTO_PLAN,
+  armarPresupuesto,
+  datosVacios,
+  leyendaCroquis,
+  tablaCroquis,
+  textoNumero
+} from '../services/presupuestoPapel';
+import { compartirPDF, enlaceWhatsApp, puedeCompartirArchivos, textoEnvio } from '../services/whatsapp';
 
 // Fix para iconos de Leaflet
 delete L.Icon.Default.prototype._getIconUrl;
@@ -49,12 +57,11 @@ const MapIcon = ({ className }) => (
   </svg>
 );
 
-/** Texto de un sector para el PDF y la pantalla: "1. Losa (entra): 134,5 m²" */
-const lineaSector = (sector, i, margen) => {
-  const r = resumenSector(sector, margen);
-  const m2 = r.m2ConMargen === null ? 'sin calcular' : formatearSuperficie(redondearParaMostrar(r.m2ConMargen));
-  return `${i + 1}. ${sector.nombre || 'Sin nombre'} (${sector.incluido ? 'entra' : 'no entra'}): ${m2}`;
-};
+const ShareIcon = ({ className }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+  </svg>
+);
 
 /** Imagen de /public como data URL para jsPDF (null si no hay o no carga) */
 const cargarImagen = async (ruta) => {
@@ -72,129 +79,185 @@ const cargarImagen = async (ruta) => {
   }
 };
 
+const m2 = (v) => (v === null || v === undefined ? '—' : formatearSuperficie(v));
+
+/** Editor de una fila de materiales */
+const FilaMaterial = ({ material, n, onChange, onRemove }) => (
+  <div className="grid grid-cols-12 gap-2 items-end">
+    <Input
+      className="col-span-12 sm:col-span-6"
+      label={`Material ${n}`}
+      value={material.detalle}
+      onChange={(e) => onChange({ ...material, detalle: e.target.value })}
+      placeholder="Ej.: membrana 4 mm (rollo de 10 m²)"
+    />
+    <Input
+      className="col-span-4 sm:col-span-2"
+      label="Cantidad"
+      type="number"
+      inputMode="decimal"
+      min="0"
+      value={material.cantidad}
+      onChange={(e) => onChange({ ...material, cantidad: e.target.value })}
+    />
+    <Input
+      className="col-span-5 sm:col-span-3"
+      label="Precio unitario"
+      type="number"
+      inputMode="numeric"
+      min="0"
+      value={material.precioUnitario}
+      onChange={(e) => onChange({ ...material, precioUnitario: e.target.value })}
+    />
+    <Button className="col-span-3 sm:col-span-1" variant="ghost" onClick={onRemove} aria-label={`Quitar material ${n}`}>
+      Quitar
+    </Button>
+  </div>
+);
+
 const DetalleProyecto = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { obtenerProyecto, actualizarProyecto, showToast, configuracion } = useApp();
-  
+
   const [proyecto, setProyecto] = useState(null);
+  const [datos, setDatos] = useState(datosVacios());
   const [loading, setLoading] = useState(true);
-  const [generandoPDF, setGenerandoPDF] = useState(false);
+  const [ocupado, setOcupado] = useState(''); // 'pdf' | 'whatsapp' | 'anexo'
+  const [croquis, setCroquis] = useState({ estado: 'cargando', valor: null });
+  const recursos = useRef(null); // promesa con { pdf, logo, croquis }
 
   useEffect(() => {
-    const cargar = () => {
-      const data = obtenerProyecto(id);
-      if (data) {
-        setProyecto(data);
-      } else {
-        showToast('Proyecto no encontrado', 'error');
-        navigate('/proyectos');
-      }
-      setLoading(false);
-    };
-    cargar();
+    const data = obtenerProyecto(id);
+    if (data) {
+      setProyecto(data);
+      setDatos({ ...datosVacios(), ...(data.datosPresupuesto || {}) });
+    } else {
+      showToast('Proyecto no encontrado', 'error');
+      navigate('/proyectos');
+    }
+    setLoading(false);
   }, [id]);
 
-  const handleCambiarEstado = (nuevoEstado) => {
-    const actualizado = actualizarProyecto(id, { estado: nuevoEstado });
-    if (actualizado) {
-      setProyecto(actualizado);
+  // Se preparan jsPDF, el logo y el croquis apenas abre la página: así, al tocar "Enviar por
+  // WhatsApp", el PDF sale enseguida y el celular deja abrir la hoja de compartir.
+  useEffect(() => {
+    if (!proyecto) return undefined;
+    let vigente = true;
+    const hayDibujo = (proyecto.sectores || []).some((s) => s.poligono);
+    const promesaCroquis = hayDibujo
+      ? import('../services/croquis')
+        .then((m) => m.dibujarCroquis({
+          sectores: proyecto.sectores,
+          ubicacion: proyecto.ubicacion,
+          claveEsri: import.meta.env.VITE_ESRI_API_KEY
+        }))
+        .catch((error) => {
+          console.error('Error dibujando el croquis:', error);
+          return null;
+        })
+      : Promise.resolve(null);
+    promesaCroquis.then((valor) => vigente && setCroquis({ estado: 'listo', valor }));
+    recursos.current = Promise.all([
+      import('../services/pdfPresupuesto'),
+      cargarImagen(configuracion?.empresa?.logo),
+      promesaCroquis
+    ]).then(([pdf, logo, imagenCroquis]) => ({ pdf, logo, croquis: imagenCroquis }));
+    return () => { vigente = false; };
+  }, [proyecto?.id]);
+
+  // Autoguardado de los datos del presupuesto (medio segundo después de dejar de escribir)
+  const primerGuardado = useRef(true);
+  useEffect(() => {
+    if (!proyecto) return undefined;
+    if (primerGuardado.current) {
+      primerGuardado.current = false;
+      return undefined;
+    }
+    const t = setTimeout(() => {
+      const actualizado = actualizarProyecto(id, { datosPresupuesto: datos }, { silencioso: true });
+      if (actualizado) setProyecto(actualizado);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [datos]);
+
+  const proyectoActual = useMemo(() => (proyecto ? { ...proyecto, datosPresupuesto: datos } : null), [proyecto, datos]);
+  const modelo = useMemo(() => (proyectoActual ? armarPresupuesto(proyectoActual, configuracion) : null), [proyectoActual, configuracion]);
+  const tabla = useMemo(() => (proyecto ? tablaCroquis(proyecto) : []), [proyecto]);
+
+  const setDato = (campo, valor) => setDatos((prev) => ({ ...prev, [campo]: valor }));
+  const setMaterial = (i, m) => setDatos((prev) => ({ ...prev, materiales: prev.materiales.map((x, j) => (j === i ? m : x)) }));
+
+  const cambiarEstado = (estado) => {
+    const cambio = cambioDeEstado(proyecto, estado);
+    if (!cambio) return;
+    const actualizado = actualizarProyecto(id, { ...cambio, datosPresupuesto: datos });
+    if (actualizado) setProyecto(actualizado);
+  };
+
+  const avisarFaltantes = () => {
+    showToast(`No se puede generar el PDF. Falta: ${modelo.faltantes.join(' ')}`, 'error', 10000);
+  };
+
+  /** Arma el PDF con lo que hay en pantalla. Devuelve { doc, nombre }. */
+  const construirPDF = async (soloAnexo = false) => {
+    const { pdf, logo, croquis: imagenCroquis } = await recursos.current;
+    const doc = pdf.generarPDF({
+      modelo,
+      tabla,
+      croquis: imagenCroquis,
+      empresa: configuracion?.empresa || {},
+      logo,
+      leyenda: leyendaCroquis(proyecto.margen, configuracion?.presupuesto?.toleranciaPct),
+      soloAnexo
+    });
+    return { doc, nombre: pdf.nombreArchivo(modelo, soloAnexo) };
+  };
+
+  const handleDescargar = async (soloAnexo = false) => {
+    if (!soloAnexo && !modelo.completo) return avisarFaltantes();
+    setOcupado(soloAnexo ? 'anexo' : 'pdf');
+    try {
+      const { doc, nombre } = await construirPDF(soloAnexo);
+      doc.save(nombre);
+      showToast(soloAnexo ? 'Croquis descargado para imprimir como anexo' : 'PDF descargado', 'success');
+    } catch (error) {
+      console.error('Error generando PDF:', error);
+      showToast('Error al generar el PDF', 'error');
+    } finally {
+      setOcupado('');
     }
   };
 
-  const handleGenerarPDF = async () => {
-    setGenerandoPDF(true);
+  const handleWhatsApp = async () => {
+    if (!modelo.completo) return avisarFaltantes();
+    const compartible = puedeCompartirArchivos();
+    // En la compu no se puede adjuntar el PDF: se abre WhatsApp ya (si no, el navegador bloquea la ventana)
+    const ventana = compartible ? null : window.open('', '_blank');
+    setOcupado('whatsapp');
     try {
-      const { default: jsPDF } = await import('jspdf');
-      const doc = new jsPDF();
-      
-      // Encabezado: logo y datos de la empresa (Configuración)
-      const empresa = configuracion?.empresa || {};
-      const logo = await cargarImagen(empresa.logo);
-      // 'FAST' comprime la imagen: sin eso el logo solo hace pesar el PDF ~850 KB
-      if (logo) doc.addImage(logo, 'PNG', 20, 10, 46, 17.8, 'logo', 'FAST');
-      else { doc.setFontSize(20); doc.text(empresa.nombre || '', 20, 24); }
-      doc.setTextColor(0, 0, 0);
-      doc.setFontSize(16);
-      doc.text('Presupuesto de trabajo', 190, 18, { align: 'right' });
-      doc.setFontSize(9);
-      doc.setTextColor(90, 90, 90);
-      const contacto = [empresa.telefono && `WhatsApp ${empresa.telefono}`, empresa.email, empresa.web].filter(Boolean).join(' · ');
-      doc.text(contacto, 190, 25, { align: 'right' });
-      doc.setDrawColor(11, 11, 12);
-      doc.line(20, 33, 190, 33);
-      
-      // Info del cliente
-      doc.setTextColor(0, 0, 0);
-      doc.setFontSize(14);
-      doc.text('Datos del Cliente', 20, 55);
-      doc.setFontSize(11);
-      doc.text(`Nombre: ${proyecto.cliente?.nombre || 'N/A'}`, 20, 65);
-      doc.text(`Teléfono: ${proyecto.cliente?.telefono || 'N/A'}`, 20, 72);
-      doc.text(`Email: ${proyecto.cliente?.email || 'N/A'}`, 20, 79);
-      
-      // Ubicación
-      doc.setFontSize(14);
-      doc.text('Ubicación', 110, 55);
-      doc.setFontSize(11);
-      doc.text(`Dirección: ${proyecto.ubicacion?.direccion || 'N/A'}`, 110, 65);
-      doc.text(`Ciudad: ${proyecto.ubicacion?.ciudad || 'N/A'}`, 110, 72);
-      doc.text(`C.P.: ${proyecto.ubicacion?.codigoPostal || 'N/A'}`, 110, 79);
-      
-      // Datos del techo
-      const tipoTecho = TIPOS_TECHO.find(t => t.id === proyecto.techo?.tipo);
-      const condicion = CONDICIONES_TECHO.find(c => c.id === proyecto.techo?.condicion);
-      
-      doc.setFontSize(14);
-      doc.text('Características del Techo', 20, 95);
-      doc.setFontSize(11);
-      doc.text(`Tipo: ${tipoTecho?.nombre || 'N/A'}`, 20, 105);
-      doc.text(`Condición: ${condicion?.nombre || 'N/A'}`, 20, 112);
-      doc.text(`Superficie: ${proyecto.superficie || 0} m²`, 20, 119);
-      const sectoresPdf = proyecto.sectores?.length
-        ? proyecto.sectores.map((sec, i) => lineaSector(sec, i, proyecto.margen)).join(' · ')
-        : `${proyecto.dimensiones?.largo || 0} m × ${proyecto.dimensiones?.ancho || 0} m`;
-      doc.text(`Sectores: ${sectoresPdf}`, 20, 126, { maxWidth: 170 });
-      if (proyecto.margen != null) doc.text(`Los m² incluyen ${Math.round(proyecto.margen * 100)}% a favor.`, 20, 133);
-      
-      // Trabajos
-      doc.setFontSize(14);
-      doc.text('Trabajos Incluidos', 20, 142);
-      doc.setFontSize(10);
-      let yPos = 152;
-      proyecto.presupuesto?.detalleTrabajos?.forEach((trabajo, idx) => {
-        doc.text(`• ${trabajo.nombre}: ${formatearMoneda(trabajo.costoFinal)}`, 25, yPos);
-        yPos += 7;
+      const { doc, nombre } = await construirPDF();
+      const texto = textoEnvio({
+        cliente: proyecto.cliente?.nombre,
+        numero: textoNumero(proyecto.numero),
+        empresa: configuracion?.empresa?.nombre
       });
-      
-      // Presupuesto
-      doc.setFillColor(241, 245, 249);
-      doc.rect(15, yPos + 5, 180, 50, 'F');
-      doc.setFontSize(14);
-      doc.text('Resumen del Presupuesto', 20, yPos + 18);
-      doc.setFontSize(11);
-      doc.text(`Mano de obra: ${formatearMoneda(proyecto.presupuesto?.manoDeObra)}`, 25, yPos + 28);
-      if (proyecto.presupuesto?.iva) {
-        doc.text(`IVA (${proyecto.presupuesto.iva.porcentaje}%): ${formatearMoneda(proyecto.presupuesto.iva.monto)}`, 25, yPos + 35);
+      const resultado = compartible ? await compartirPDF(doc.output('blob'), nombre, texto) : 'no-soportado';
+      if (resultado === 'cancelado') return;
+      if (resultado === 'no-soportado') {
+        doc.save(nombre);
+        const url = enlaceWhatsApp(proyecto.cliente?.telefono, texto);
+        if (ventana) ventana.location.href = url;
+        else window.open(url, '_blank', 'noopener');
+        showToast('Se descargó el PDF: adjuntalo en el chat de WhatsApp que se abrió.', 'info', 8000);
       }
-      doc.text('Materiales no incluidos.', 25, yPos + 42);
-      doc.setFontSize(14);
-      doc.setTextColor(0, 0, 0);
-      doc.text(`TOTAL: ${formatearMoneda(proyecto.presupuesto?.total)}`, 120, yPos + 42);
-      
-      // Footer
-      doc.setTextColor(128, 128, 128);
-      doc.setFontSize(9);
-      doc.text(`Generado el ${new Date().toLocaleDateString('es-AR')}`, 20, 280);
-      doc.text(`Garantía: ${(proyecto.presupuesto?.detalleTrabajos || []).map(t => `${t.nombre}: ${textoGarantia(t.garantia)}`).join(' · ')}`, 20, 287, { maxWidth: 170 });
-      
-      doc.save(`presupuesto_${proyecto.cliente?.nombre?.replace(/\s+/g, '_') || 'proyecto'}_${id}.pdf`);
-      showToast('PDF generado correctamente', 'success');
+      if (proyecto.estado === 'borrador') cambiarEstado('enviado');
     } catch (error) {
-      console.error('Error generando PDF:', error);
-      showToast('Error al generar PDF', 'error');
+      ventana?.close();
+      console.error('Error enviando por WhatsApp:', error);
+      showToast('No se pudo preparar el envío', 'error');
     } finally {
-      setGenerandoPDF(false);
+      setOcupado('');
     }
   };
 
@@ -208,58 +271,68 @@ const DetalleProyecto = () => {
 
   const tipoTecho = TIPOS_TECHO.find(t => t.id === proyecto.techo?.tipo);
   const condicion = CONDICIONES_TECHO.find(c => c.id === proyecto.techo?.condicion);
+  const fechaEstado = fechaDelEstado(proyecto);
+  const pctMargen = Math.round((proyecto.margen ?? 0.2) * 100);
 
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={() => navigate('/proyectos')} icon={ArrowLeftIcon}>
             Volver
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wider text-slate-500 dark:text-slate-400">
+              PRESUPUESTO N° {textoNumero(proyecto.numero)} · {formatearFecha(proyecto.fechaCreacion)}
+            </p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white truncate">
               {proyecto.cliente?.nombre || 'Proyecto sin nombre'}
             </h1>
-            <p className="text-slate-500 dark:text-slate-400">
+            <p className="text-slate-500 dark:text-slate-400 truncate">
               {proyecto.ubicacion?.direccion || 'Sin dirección'}
             </p>
           </div>
         </div>
-        
-        <div className="flex items-center gap-3">
-          <Select
-            value={proyecto.estado}
-            onChange={(e) => handleCambiarEstado(e.target.value)}
-            options={[
-              { value: 'pendiente', label: 'Pendiente' },
-              { value: 'en_proceso', label: 'En Proceso' },
-              { value: 'completado', label: 'Completado' }
-            ]}
-            className="w-40"
-          />
-          <Button 
-            variant="secondary" 
-            onClick={() => window.print()}
-            icon={PrinterIcon}
-          >
-            Imprimir
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <Select
+              label="Estado"
+              value={proyecto.estado}
+              onChange={(e) => cambiarEstado(e.target.value)}
+              options={ESTADOS.map(e => ({ value: e.id, label: e.nombre }))}
+              className="w-40"
+            />
+            {fechaEstado && (
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">desde el {formatearFecha(fechaEstado)}</p>
+            )}
+          </div>
+          <Button onClick={handleWhatsApp} loading={ocupado === 'whatsapp'} disabled={Boolean(ocupado)} icon={ShareIcon}>
+            Enviar por WhatsApp
           </Button>
-          <Button 
-            onClick={handleGenerarPDF}
-            loading={generandoPDF}
-            icon={DownloadIcon}
-          >
+          <Button variant="secondary" onClick={() => handleDescargar(false)} loading={ocupado === 'pdf'} disabled={Boolean(ocupado)} icon={DownloadIcon}>
             Descargar PDF
+          </Button>
+          <Button variant="secondary" onClick={() => handleDescargar(true)} loading={ocupado === 'anexo'} disabled={Boolean(ocupado)} icon={PrinterIcon}>
+            Croquis (anexo)
           </Button>
         </div>
       </div>
+
+      {modelo.faltantes.length > 0 && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
+          <p className="font-semibold">Para generar el PDF falta:</p>
+          <ul className="mt-1 list-disc pl-5 space-y-0.5">
+            {modelo.faltantes.map((f) => <li key={f}>{f}</li>)}
+          </ul>
+        </div>
+      )}
 
       {/* Grid principal */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Columna izquierda - Info */}
         <div className="space-y-6">
-          {/* Datos del cliente */}
           <Card title="Cliente">
             <div className="space-y-2">
               <p className="font-semibold text-slate-900 dark:text-white">{proyecto.cliente?.nombre}</p>
@@ -272,7 +345,6 @@ const DetalleProyecto = () => {
             </div>
           </Card>
 
-          {/* Características del techo */}
           <Card title="Techo">
             <div className="space-y-3">
               <div className="flex justify-between">
@@ -283,7 +355,7 @@ const DetalleProyecto = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 dark:text-slate-400">Condición</span>
-                <span 
+                <span
                   className="font-medium px-2 py-0.5 rounded"
                   style={{ backgroundColor: `${condicion?.color}20`, color: condicion?.color }}
                 >
@@ -296,51 +368,191 @@ const DetalleProyecto = () => {
                   {formatearSuperficie(proyecto.superficie || 0)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Sectores</span>
-                <span className="text-slate-900 dark:text-white">
-                  {proyecto.sectores?.length
-                    ? `${proyecto.sectores.filter(sec => sec.incluido).length} de ${proyecto.sectores.length} entran`
-                    : `${proyecto.dimensiones?.largo ?? '—'} m × ${proyecto.dimensiones?.ancho ?? '—'} m`}
-                </span>
-              </div>
             </div>
           </Card>
 
-          {/* Presupuesto resumen */}
           <Card className="bg-gradient-to-br from-primary-600 to-primary-800 border-0">
             <div className="text-white">
-              <p className="text-sm opacity-80">Total de mano de obra</p>
-              <p className="text-3xl font-bold mt-1">
-                {formatearMoneda(proyecto.presupuesto?.total)}
+              <p className="text-sm opacity-80">Total del presupuesto</p>
+              <p className="text-3xl font-bold mt-1" data-total-presupuesto>
+                {formatearMoneda(modelo.total)}
               </p>
               <div className="mt-4 pt-4 border-t border-white/20 text-sm space-y-1">
                 <p className="opacity-70">Garantía</p>
-                {(proyecto.presupuesto?.detalleTrabajos || []).map(t => (
-                  <p key={t.id} className="font-semibold">{t.nombre}: {textoGarantia(t.garantia)}</p>
-                ))}
+                <p className="font-semibold">{modelo.garantia || '—'}</p>
               </div>
             </div>
           </Card>
         </div>
 
-        {/* Columna central - Visualizaciones */}
+        {/* Presupuesto */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Medición por sectores */}
-          {proyecto.sectores?.length > 0 && (
-            <Card title="Medición">
-              <ul className="space-y-2 text-sm">
-                {proyecto.sectores.map((sec, i) => (
-                  <li key={sec.id} className={sec.incluido ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}>
-                    {lineaSector(sec, i, proyecto.margen)}
-                  </li>
+          <Card title="Presupuesto">
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-slate-300"
+                      checked={datos.clientePlan}
+                      onChange={(e) => setDato('clientePlan', e.target.checked)}
+                    />
+                    Cliente del Plan de Mantenimiento
+                  </label>
+                  {datos.clientePlan && (
+                    <Input label="Vivienda N°" value={datos.vivienda} onChange={(e) => setDato('vivienda', e.target.value)} required />
+                  )}
+                </div>
+                <Input label="Plazo estimado" value={datos.plazo} onChange={(e) => setDato('plazo', e.target.value)} placeholder="Ej.: 3 días hábiles" />
+                <Input
+                  label="Forma de pago"
+                  value={datos.formaPago}
+                  onChange={(e) => setDato('formaPago', e.target.value)}
+                  placeholder={configuracion?.presupuesto?.formaPagoHabitual || 'Ej.: 50% al inicio y 50% al terminar'}
+                />
+                <Input label="Inicio estimado" type="date" value={datos.inicioEstimado} onChange={(e) => setDato('inicioEstimado', e.target.value)} />
+              </div>
+
+              {modelo.trabajoARealizar.length > 0 && (
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Trabajo a realizar</h3>
+                  <ul className="mt-1 text-sm text-slate-700 dark:text-slate-300 space-y-0.5">
+                    {modelo.trabajoARealizar.map((t) => <li key={t}>{t}</li>)}
+                  </ul>
+                </div>
+              )}
+
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Mano de obra</h3>
+                <div className="overflow-x-auto -mx-2">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-slate-500 dark:text-slate-400">
+                        <th className="px-2 py-2 font-medium">Detalle</th>
+                        <th className="px-2 py-2 font-medium text-right">Cantidad</th>
+                        <th className="px-2 py-2 font-medium text-right hidden sm:table-cell">Precio unitario</th>
+                        <th className="px-2 py-2 font-medium text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {modelo.filasManoDeObra.map((f) => (
+                        <tr key={f.detalle} className="border-t border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white">
+                          <td className="px-2 py-2">{f.detalle}</td>
+                          <td className="px-2 py-2 text-right whitespace-nowrap">{m2(f.cantidad)}</td>
+                          <td className="px-2 py-2 text-right whitespace-nowrap hidden sm:table-cell">{formatearMoneda(f.precioUnitario)}</td>
+                          <td className="px-2 py-2 text-right whitespace-nowrap">{formatearMoneda(f.subtotal)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="text-slate-900 dark:text-white">
+                      <tr className="border-t border-slate-300 dark:border-slate-600">
+                        <td className="px-2 py-2 font-medium" colSpan={2}>Subtotal mano de obra</td>
+                        <td className="hidden sm:table-cell" />
+                        <td className="px-2 py-2 text-right whitespace-nowrap">{formatearMoneda(modelo.subtotalManoDeObra)}</td>
+                      </tr>
+                      {datos.clientePlan && (
+                        <tr>
+                          <td className="px-2 py-2 text-slate-600 dark:text-slate-300" colSpan={2}>{TEXTO_DESCUENTO_PLAN}</td>
+                          <td className="hidden sm:table-cell" />
+                          <td className="px-2 py-2 text-right whitespace-nowrap">− {formatearMoneda(modelo.descuento)}</td>
+                        </tr>
+                      )}
+                      <tr className="font-semibold">
+                        <td className="px-2 py-2" colSpan={2}>Total mano de obra</td>
+                        <td className="hidden sm:table-cell" />
+                        <td className="px-2 py-2 text-right whitespace-nowrap">{formatearMoneda(modelo.totalManoDeObra)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-baseline justify-between">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Materiales</h3>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">Van aparte de la mano de obra. Opcional.</span>
+                </div>
+                {datos.materiales.map((m, i) => (
+                  <FilaMaterial
+                    key={i}
+                    n={i + 1}
+                    material={m}
+                    onChange={(nuevo) => setMaterial(i, nuevo)}
+                    onRemove={() => setDato('materiales', datos.materiales.filter((_, j) => j !== i))}
+                  />
                 ))}
-              </ul>
-              {proyecto.margen != null && (
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-                  Los m² incluyen {Math.round(proyecto.margen * 100)}% a favor. Solo suman los sectores que entran.
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDato('materiales', [...datos.materiales, { detalle: '', cantidad: '', precioUnitario: '' }])}
+                >
+                  Agregar material
+                </Button>
+                <div className="flex justify-between text-sm text-slate-900 dark:text-white">
+                  <span>Total materiales</span>
+                  <span>{formatearMoneda(modelo.totalMateriales)}</span>
+                </div>
+              </div>
+
+              {modelo.iva && (
+                <div className="flex justify-between text-sm text-slate-900 dark:text-white">
+                  <span>IVA ({modelo.iva.porcentaje}%)</span>
+                  <span>{formatearMoneda(modelo.iva.monto)}</span>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between border-t border-slate-200 dark:border-slate-700 pt-4">
+                <span className="font-semibold text-slate-900 dark:text-white">Total del presupuesto</span>
+                <span className="text-2xl font-bold text-primary-600 dark:text-primary-400">{formatearMoneda(modelo.total)}</span>
+              </div>
+            </div>
+          </Card>
+
+          {/* Croquis */}
+          {tabla.length > 0 && (
+            <Card title="Croquis del área a tratar">
+              {croquis.estado === 'cargando' && (
+                <p className="text-sm text-slate-500 dark:text-slate-400">Armando el croquis…</p>
+              )}
+              {croquis.valor?.imagen && (
+                <img
+                  src={croquis.valor.imagen}
+                  alt="Croquis con los sectores numerados"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700"
+                />
+              )}
+              {croquis.estado === 'listo' && croquis.valor && !croquis.valor.conFoto && (
+                <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+                  No cargó la foto aérea: el croquis va con los sectores sobre fondo blanco.
                 </p>
               )}
+              <div className="overflow-x-auto -mx-2 mt-3">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-slate-500 dark:text-slate-400">
+                      <th className="px-2 py-2 font-medium">Sector</th>
+                      <th className="px-2 py-2 font-medium">Entra</th>
+                      <th className="px-2 py-2 font-medium text-right hidden sm:table-cell">Planta</th>
+                      <th className="px-2 py-2 font-medium text-right hidden sm:table-cell">Babeta</th>
+                      <th className="px-2 py-2 font-medium text-right">Con margen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tabla.map((f) => (
+                      <tr key={f.n} className={`border-t border-slate-200 dark:border-slate-700 ${f.incluido ? 'text-slate-900 dark:text-white' : 'text-slate-400 line-through'}`}>
+                        <td className="px-2 py-2">{f.n}. {f.nombre}{f.dibujado ? '' : ' (a mano)'}</td>
+                        <td className="px-2 py-2">{f.incluido ? 'Sí' : 'No'}</td>
+                        <td className="px-2 py-2 text-right whitespace-nowrap hidden sm:table-cell">{m2(f.planta)}</td>
+                        <td className="px-2 py-2 text-right whitespace-nowrap hidden sm:table-cell">{m2(f.babeta)}</td>
+                        <td className="px-2 py-2 text-right whitespace-nowrap">{m2(f.m2ConMargen)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                Los m² incluyen {pctMargen}% a favor. Solo se cobran los sectores que entran.
+              </p>
             </Card>
           )}
 
@@ -366,35 +578,6 @@ const DetalleProyecto = () => {
             </div>
           </Card>
         </div>
-      </div>
-
-      {/* Trabajos y detalles */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Trabajos incluidos */}
-        <Card title="Trabajos Incluidos">
-          <div className="space-y-3">
-            {proyecto.presupuesto?.detalleTrabajos?.map((trabajo, idx) => (
-              <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-                <div className="flex items-center gap-3">
-                  <div 
-                    className="w-4 h-4 rounded"
-                    style={{ backgroundColor: trabajo.color }}
-                  />
-                  <div>
-                    <p className="font-medium text-slate-900 dark:text-white">{trabajo.nombre}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {formatearMoneda(trabajo.precioM2)} por m² × {formatearSuperficie(proyecto.superficie)}
-                    </p>
-                  </div>
-                </div>
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {formatearMoneda(trabajo.costoFinal)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-
       </div>
 
       {/* Imagen si existe */}

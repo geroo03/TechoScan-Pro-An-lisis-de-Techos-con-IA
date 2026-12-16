@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input, Select, StatusBadge, Modal, Loading } from '../components';
 import { formatearMoneda, formatearSuperficie, TIPOS_TECHO } from '../services/calculations';
+import { ESTADOS } from '../services/estados';
 
 // Iconos
 const SearchIcon = ({ className }) => (
@@ -118,9 +119,7 @@ const Proyectos = () => {
               onChange={(e) => setFiltroEstado(e.target.value)}
               options={[
                 { value: '', label: 'Todos los estados' },
-                { value: 'pendiente', label: 'Pendiente' },
-                { value: 'en_proceso', label: 'En Proceso' },
-                { value: 'completado', label: 'Completado' }
+                ...ESTADOS.map(e => ({ value: e.id, label: e.nombre }))
               ]}
               className="w-48"
             />

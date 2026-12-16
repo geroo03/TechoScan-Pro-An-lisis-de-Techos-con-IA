@@ -33,16 +33,16 @@ Todas opcionales: sin ninguna, la app funciona completa. Se cargan en un `.env` 
 
 | Pantalla | Qué hace |
 | --- | --- |
-| Inicio | Resumen de proyectos y acceso rápido a un presupuesto nuevo. |
+| Inicio | Presupuestos por estado (borrador, enviado, aceptado, rechazado), aceptados del mes y acceso rápido a uno nuevo. |
 | Nuevo presupuesto | Asistente en 6 pasos: foto (opcional), datos del cliente y del techo, medición, sistema, cálculo y resumen. Si un sistema elegido no tiene precio, lo avisa y no deja avanzar. |
 | Paso Medición | Buscador de dirección (Nominatim, solo al apretar "Buscar" o Enter) y mapa con la ortofoto 2021 de IDECOR y las parcelas encima ("Calles" de OpenStreetMap para fuera del Gran Córdoba). "Dibujar sector" marca el contorno del techo tocando las esquinas: área y perímetro geodésicos (turf), nunca largo × ancho en grados. El perímetro precarga el largo con parapeto hasta que se edite a mano. Cada sector se ve con su número y color, igual que en la lista; los vértices se editan y el dibujo se borra sin perder el sector. Sin conexión (o si el mapa no carga) se avisa y se sigue en **modo manual**: largo × ancho por sector. Abajo, la tabla por sector y el total con margen. |
-| Proyectos | Lista con búsqueda y estado. |
-| Detalle | Datos, planta 2D, ubicación en el mapa, foto y descarga del PDF. |
-| Configuración | Datos de la empresa, condición fiscal e IVA (vacíos hasta que los defina el contador), precio por m² de cada sistema, respaldo en JSON y planilla CSV. |
+| Proyectos | Lista con búsqueda y filtro por estado. |
+| Detalle | Presupuesto con N° correlativo y estado con fecha. Se cargan Cliente del Plan (con vivienda), plazo, forma de pago, inicio y materiales (se guardan solos). **Descargar PDF**: hoja 1 con el formato del modelo en papel y hoja 2 con el croquis del área a tratar (ortofoto, sectores numerados, incluidos con relleno y excluidos rayados, escala y norte). **Croquis (anexo)**: solo la hoja 2, para el contrato. **Enviar por WhatsApp**: en el celular comparte el PDF con la hoja de compartir; en la compu lo descarga y abre el chat del cliente (wa.me). Al enviarlo, un borrador pasa a enviado. Si falta un precio o un dato, el PDF no se genera y la pantalla dice qué falta. |
+| Configuración | Datos de la empresa, condición fiscal e IVA (vacíos hasta que los defina el contador), precio por m² de cada sistema, margen y babeta del medidor, validez del presupuesto, tolerancia de medición y forma de pago habitual, respaldo en JSON y planilla CSV. |
 
 ## Cómo calcula
 
-Precio por m² del sistema × superficie, por cada sistema elegido. Sin factores de dificultad ni margen: el precio por m² es el de Martín. Los materiales no se calculan (no hay rendimientos confirmados). El IVA se suma solo si hay un porcentaje cargado en Configuración. Los precios iniciales son los publicados el 27/11/2026 para techos vírgenes; se editan en Configuración. Ver `src/services/calculations.js`.
+Una fila de mano de obra por sector incluido y sistema: m² del sector con margen (redondeados hacia arriba a 0,5) × precio por m² del sistema. El total de m² es la suma de esos valores redondeados, así la pantalla y el PDF coinciden. Cliente del Plan: 50% de descuento sobre la mano de obra (no sobre materiales; la capa aisladora queda afuera hasta que Martín confirme). Los materiales se cargan a mano en el detalle. Sin factores de dificultad ni margen: el precio por m² es el de Martín. Los materiales no se calculan solos (no hay rendimientos confirmados). El IVA se suma solo si hay un porcentaje cargado en Configuración. Los precios iniciales son los publicados el 27/11/2026 para techos vírgenes; se editan en Configuración. Ver `src/services/presupuestoPapel.js`.
 
 ## Dónde se guardan los datos
 
@@ -62,6 +62,11 @@ src/
     sectoresDibujo.js  un dibujo del mapa → sector (y vuelta a modo manual)
     capasMapa.js     capas del mapa (IDECOR, OpenStreetMap, Esri con clave) y atribuciones
     geocodificador.js  buscador de direcciones (Nominatim: 1 pedido por segundo, caché)
+    presupuestoPapel.js  presupuesto con el formato en papel: filas, descuento del plan, materiales, faltantes
+    pdfPresupuesto.js  PDF (hoja 1 presupuesto, hoja 2 croquis), se carga aparte
+    croquis.js       imagen del croquis: encuadre, teselas, sectores con trama, escala y norte
+    estados.js       borrador, enviado, aceptado, rechazado (con fecha) y aceptados del mes
+    whatsapp.js      teléfono argentino para wa.me, texto del envío y Web Share API
   context/AppContext.jsx  estado global y avisos
   pages/           Dashboard, NuevoEscaneo, Proyectos, DetalleProyecto, Configuracion
   components/      botones, campos, tarjetas, layout, MedidorSectores y MapaSectores (mapa cargado aparte)

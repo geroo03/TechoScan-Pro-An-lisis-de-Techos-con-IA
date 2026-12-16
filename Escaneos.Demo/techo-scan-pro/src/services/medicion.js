@@ -169,3 +169,17 @@ export const sectorManual = ({ largo, ancho, n = 1, ...resto } = {}) => {
     manual: { largoM, anchoM },
   };
 };
+
+/** m² del sector que van al presupuesto: con margen y redondeados hacia arriba a 0,5. Inválido → null. */
+export const m2APresupuestar = (sector, margen = MARGEN_POR_DEFECTO) => redondearParaMostrar(m2Sector(sector, margen));
+
+/**
+ * Superficie a presupuestar: suma de los m² ya redondeados de cada sector incluido y válido.
+ * Así coincide con la suma de las filas de mano de obra del presupuesto (una por sector).
+ */
+export const superficiePresupuestable = (sectores = [], margen = MARGEN_POR_DEFECTO) =>
+  sectores
+    .filter((s) => s?.incluido === true)
+    .map((s) => m2APresupuestar(s, margen))
+    .filter((m2) => m2 !== null)
+    .reduce((acc, m2) => acc + m2, 0);

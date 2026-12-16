@@ -217,6 +217,35 @@ const Configuracion = () => {
         </div>
       </Card>
 
+      <Card title="Presupuesto" subtitle="Datos fijos del PDF que se manda al cliente." icon={CurrencyIcon}>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Input
+            label="Validez (días)"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            value={formData.presupuesto?.validezDias ?? ''}
+            onChange={(e) => handleChange('presupuesto', 'validezDias', e.target.value === '' ? null : Number(e.target.value))}
+            helperText="El modelo en papel dice 7 días."
+          />
+          <Input
+            label="Tolerancia de medición (%)"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={formData.presupuesto?.toleranciaPct ?? ''}
+            onChange={(e) => handleChange('presupuesto', 'toleranciaPct', e.target.value === '' ? null : Number(e.target.value))}
+            helperText="Diferencia con la medición en obra antes de ajustar el precio. Vacío: queda en blanco en el croquis."
+          />
+          <Input
+            label="Forma de pago habitual"
+            value={formData.presupuesto?.formaPagoHabitual ?? ''}
+            onChange={(e) => handleChange('presupuesto', 'formaPagoHabitual', e.target.value)}
+            helperText="Se usa si el presupuesto no tiene otra."
+          />
+        </div>
+      </Card>
+
       {/* Respaldo */}
       <Card title="Respaldo" subtitle="Los datos viven solo en este navegador: si se borran, se pierden." icon={SaveIcon}>
         <p className="text-sm text-slate-600 dark:text-slate-300">
