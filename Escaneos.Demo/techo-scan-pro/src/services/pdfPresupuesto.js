@@ -314,7 +314,7 @@ const muestra = (doc, x, y, incluido) => {
   doc.setLineDashPattern([], 0);
 };
 
-const hojaCroquis = (doc, { modelo, tabla, croquis, empresa, logo, leyenda }) => {
+const hojaCroquis = (doc, { modelo, tabla, croquis, plano, empresa, logo, leyenda }) => {
   let y = encabezado(doc, {
     logo,
     numero: modelo.numero,
@@ -325,7 +325,12 @@ const hojaCroquis = (doc, { modelo, tabla, croquis, empresa, logo, leyenda }) =>
   campo(doc, y, 1, 'DIRECCIÓN DE LA OBRA', modelo.direccion);
   y += 6;
 
-  if (croquis?.imagen) {
+  if (plano?.imagen) {
+    // Plano estilo arquitectura (trae sus referencias y rótulo); la foto aérea va en una hoja aparte
+    const alto = (UTIL * plano.alto) / plano.ancho;
+    doc.addImage(plano.imagen, 'PNG', MX, y, UTIL, alto, 'plano', 'FAST');
+    y += alto + 6;
+  } else if (croquis?.imagen) {
     const alto = (UTIL * croquis.alto) / croquis.ancho;
     doc.addImage(croquis.imagen, 'JPEG', MX, y, UTIL, alto, 'croquis', 'FAST');
     doc.setDrawColor(0, 0, 0);
@@ -340,16 +345,18 @@ const hojaCroquis = (doc, { modelo, tabla, croquis, empresa, logo, leyenda }) =>
     y += 24;
   }
 
-  // Leyenda de colores y atribución
-  doc.setFontSize(8);
-  muestra(doc, MX, y - 3.2, true);
-  doc.text('Incluido en el trabajo (relleno, borde continuo)', MX + 6, y);
-  muestra(doc, MX + 92, y - 3.2, false);
-  doc.text('No incluido (rayado, borde cortado)', MX + 98, y);
-  y += 5;
+  // Leyenda de colores (el plano ya trae las suyas) y atribución
+  if (!plano?.imagen) {
+    doc.setFontSize(8);
+    muestra(doc, MX, y - 3.2, true);
+    doc.text('Incluido en el trabajo (relleno, borde continuo)', MX + 6, y);
+    muestra(doc, MX + 92, y - 3.2, false);
+    doc.text('No incluido (rayado, borde cortado)', MX + 98, y);
+    y += 5;
+  }
   doc.setFontSize(6.5);
   doc.setTextColor(90, 90, 90);
-  const fuentes = [croquis?.atribucion && `Imágenes: ${croquis.atribucion}`, 'Medidas: AquaTech Solutions, estimadas sobre la foto y verificables en obra.']
+  const fuentes = [croquis?.atribucion && !plano?.imagen && `Imágenes: ${croquis.atribucion}`, 'Medidas: AquaTech Solutions, estimadas sobre la foto y verificables en obra.']
     .filter(Boolean).join(' · ');
   doc.text(doc.splitTextToSize(latin1(fuentes), UTIL), MX, y);
   doc.setTextColor(0, 0, 0);
@@ -419,13 +426,39 @@ const hojaCroquis = (doc, { modelo, tabla, croquis, empresa, logo, leyenda }) =>
   }
   const responsable = [empresa.responsable, empresa.nombre].filter(Boolean).join(' · ');
   firmas(doc, y, 'Cliente: firma y aclaración', `${responsable}: firma`);
+
+  // Con plano, la foto aérea con los sectores va en una hoja aparte
+  if (plano?.imagen && croquis?.imagen) {
+    doc.addPage();
+    let yf = encabezado(doc, {
+      logo,
+      numero: modelo.numero,
+      titulo: 'Anexo: foto aérea',
+      subtitulo: `Fecha ${fechaLarga(modelo.fecha)}`,
+    });
+    campo(doc, yf, 0, 'CLIENTE', modelo.cliente.nombre);
+    campo(doc, yf, 1, 'DIRECCIÓN DE LA OBRA', modelo.direccion);
+    yf += 6;
+    const alto = (UTIL * croquis.alto) / croquis.ancho;
+    doc.addImage(croquis.imagen, 'JPEG', MX, yf, UTIL, alto, 'croquis', 'FAST');
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(MX, yf, UTIL, alto, 'S');
+    yf += alto + 4;
+    if (croquis.atribucion) {
+      doc.setFontSize(6.5);
+      doc.setTextColor(90, 90, 90);
+      doc.text(doc.splitTextToSize(latin1(`Imágenes: ${croquis.atribucion}`), UTIL), MX, yf);
+      doc.setTextColor(0, 0, 0);
+    }
+  }
 };
 
 /**
  * Arma el PDF y devuelve el documento de jsPDF (doc.output('blob') para compartir, doc.save() para bajar).
  * soloAnexo: solo la hoja del croquis, para imprimirla como anexo del contrato.
  */
-export const generarPDF = ({ modelo, tabla, croquis, empresa = {}, logo = null, leyenda = '', soloAnexo = false }) => {
+export const generarPDF = ({ modelo, tabla, croquis, plano = null, empresa = {}, logo = null, leyenda = '', soloAnexo = false }) => {
   if (!modelo?.completo && !soloAnexo) {
     throw new Error(`Falta completar: ${(modelo?.faltantes || []).join(' ')}`);
   }
@@ -438,7 +471,7 @@ export const generarPDF = ({ modelo, tabla, croquis, empresa = {}, logo = null, 
     hojaPresupuesto(doc, { modelo, empresa, logo });
     doc.addPage();
   }
-  hojaCroquis(doc, { modelo, tabla, croquis, empresa, logo, leyenda });
+  hojaCroquis(doc, { modelo, tabla, croquis, plano, empresa, logo, leyenda });
   numerarHojas(doc, `${empresa.nombre || ''} · Presupuesto N° ${textoNumero(modelo.numero)} · ${modelo.cliente.nombre}`);
   return doc;
 };

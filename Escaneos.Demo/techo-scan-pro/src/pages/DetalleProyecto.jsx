@@ -133,6 +133,7 @@ const DetalleProyecto = () => {
   const [loading, setLoading] = useState(true);
   const [ocupado, setOcupado] = useState(''); // 'pdf' | 'whatsapp' | 'anexo'
   const [croquis, setCroquis] = useState({ estado: 'cargando', valor: null });
+  const [plano, setPlano] = useState(null);
   const recursos = useRef(null); // promesa con { pdf, logo, croquis }
 
   useEffect(() => {
@@ -166,11 +167,30 @@ const DetalleProyecto = () => {
         })
       : Promise.resolve(null);
     promesaCroquis.then((valor) => vigente && setCroquis({ estado: 'listo', valor }));
+    // Plano estilo arquitectura (dibujados y medidos a mano), con el rótulo del presupuesto
+    const base = armarPresupuesto(proyecto, configuracion);
+    const promesaPlano = import('../services/planoTecho')
+      .then((m) => m.dibujarPlano({
+        sectores: proyecto.sectores,
+        margen: proyecto.margen,
+        datos: {
+          cliente: base.cliente?.nombre,
+          direccion: base.direccion,
+          numero: textoNumero(base.numero),
+          fecha: base.fecha ? formatearFecha(base.fecha) : ''
+        }
+      }))
+      .catch((error) => {
+        console.error('Error dibujando el plano:', error);
+        return null;
+      });
+    promesaPlano.then((valor) => vigente && setPlano(valor));
     recursos.current = Promise.all([
       import('../services/pdfPresupuesto'),
       cargarImagen(configuracion?.empresa?.logo),
-      promesaCroquis
-    ]).then(([pdf, logo, imagenCroquis]) => ({ pdf, logo, croquis: imagenCroquis }));
+      promesaCroquis,
+      promesaPlano
+    ]).then(([pdf, logo, imagenCroquis, imagenPlano]) => ({ pdf, logo, croquis: imagenCroquis, plano: imagenPlano }));
     return () => { vigente = false; };
   }, [proyecto?.id]);
 
@@ -209,11 +229,12 @@ const DetalleProyecto = () => {
 
   /** Arma el PDF con lo que hay en pantalla. Devuelve { doc, nombre }. */
   const construirPDF = async (soloAnexo = false) => {
-    const { pdf, logo, croquis: imagenCroquis } = await recursos.current;
+    const { pdf, logo, croquis: imagenCroquis, plano: imagenPlano } = await recursos.current;
     const doc = pdf.generarPDF({
       modelo,
       tabla,
       croquis: imagenCroquis,
+      plano: imagenPlano,
       empresa: configuracion?.empresa || {},
       logo,
       leyenda: leyendaCroquis(proyecto.margen, configuracion?.presupuesto?.toleranciaPct),
@@ -531,13 +552,23 @@ const DetalleProyecto = () => {
           {/* Croquis */}
           {tabla.length > 0 && (
             <Card title="Croquis del área a tratar">
+              {plano?.imagen && (
+                <img
+                  src={plano.imagen}
+                  width={plano.ancho}
+                  height={plano.alto}
+                  alt="Plano aproximado del techo con las medidas de cada lado"
+                  className="w-full h-auto rounded-xl border border-slate-200 dark:border-slate-700 mb-3"
+                  data-plano
+                />
+              )}
               {croquis.estado === 'cargando' && (
                 <p className="text-sm text-slate-500 dark:text-slate-400">Armando el croquis…</p>
               )}
               {croquis.valor?.imagen && (
                 <img
                   src={croquis.valor.imagen}
-                  alt="Croquis con los sectores numerados"
+                  alt="Foto aérea con los sectores numerados"
                   className="w-full rounded-xl border border-slate-200 dark:border-slate-700"
                 />
               )}

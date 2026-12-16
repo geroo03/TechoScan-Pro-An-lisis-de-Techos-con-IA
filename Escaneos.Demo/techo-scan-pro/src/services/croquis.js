@@ -1,7 +1,6 @@
 // Croquis del área a tratar (Etapa 3): imagen del mapa con los sectores numerados.
 // La geometría (proyección, encuadre, teselas, escala) son funciones puras; dibujarCroquis usa canvas.
 import { capasBase, capaSegunUbicacion } from './capasMapa';
-import { colorSector } from './sectoresDibujo';
 
 const TESELA = 256;
 const R_TIERRA = 6378137;
@@ -125,24 +124,23 @@ const trama = (ctx, color) => {
 const dibujarSectores = (ctx, dibujados, enc) => {
   for (const { anillo, indice, incluido } of dibujados) {
     const pts = anillo.map(([lat, lng]) => aLienzo(lat, lng, enc));
-    const color = colorSector(indice, incluido);
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
     ctx.closePath();
+    // Monocromo (como el plano): halo blanco y línea negra, se lee sobre cualquier foto y en blanco y negro
     if (incluido) {
-      ctx.globalAlpha = 0.35;
-      ctx.fillStyle = color;
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.setLineDash([]);
-      ctx.lineWidth = 5;
     } else {
-      ctx.fillStyle = trama(ctx, '#334155');
+      ctx.fillStyle = trama(ctx, 'rgba(255,255,255,0.7)');
       ctx.fill();
-      ctx.setLineDash([14, 10]);
-      ctx.lineWidth = 4;
     }
-    ctx.strokeStyle = color;
+    ctx.setLineDash(incluido ? [] : [14, 10]);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = incluido ? 11 : 8;
+    ctx.stroke();
+    ctx.strokeStyle = '#0b0b0c';
+    ctx.lineWidth = incluido ? 5 : 4;
     ctx.stroke();
     ctx.setLineDash([]);
 
