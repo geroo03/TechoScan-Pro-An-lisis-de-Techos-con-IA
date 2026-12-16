@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Card, Button, Input } from '../components';
+import { SISTEMAS, textoGarantia } from '../services/calculations';
+import { configuracionPorDefecto } from '../services/storage';
 
 // Iconos
 const SaveIcon = ({ className }) => (
@@ -28,25 +30,9 @@ const BellIcon = ({ className }) => (
 );
 
 const Configuracion = () => {
-  const { configuracion, actualizarConfiguracion, showToast } = useApp();
-  const [formData, setFormData] = useState({
-    empresa: {
-      nombre: '',
-      direccion: '',
-      telefono: '',
-      email: '',
-      logo: null
-    },
-    precios: {
-      manoDeObra: 150,
-      margen: 20,
-      iva: 16
-    },
-    notificaciones: {
-      email: true,
-      push: false
-    }
-  });
+  const { configuracion, actualizarConfiguracion, showToast, exportarRespaldo, importarRespaldo, exportarCSV } = useApp();
+  const archivoRespaldo = useRef(null);
+  const [formData, setFormData] = useState(() => configuracion || configuracionPorDefecto());
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -62,6 +48,15 @@ const Configuracion = () => {
         ...prev[seccion],
         [campo]: valor
       }
+    }));
+  };
+
+  // Vacío = sin precio (null): la app no calcula el total hasta que se cargue
+  const setPrecio = (id, valor) => {
+    const numero = valor === '' ? null : Number(valor);
+    setFormData(prev => ({
+      ...prev,
+      precios: { ...prev.precios, sistemas: { ...prev.precios.sistemas, [id]: Number.isFinite(numero) ? numero : null } }
     }));
   };
 
@@ -86,7 +81,7 @@ const Configuracion = () => {
             Configuración
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">
-            Personaliza tu sistema TechoScan Pro
+            Datos de la empresa, precios y respaldo
           </p>
         </div>
         
@@ -102,13 +97,28 @@ const Configuracion = () => {
             label="Nombre de la Empresa"
             value={formData.empresa.nombre}
             onChange={(e) => handleChange('empresa', 'nombre', e.target.value)}
-            placeholder="Ej: TechoScan Pro"
+            placeholder="Ej: AquaTech Solutions"
+          />
+          <Input
+            label="Responsable (firma los presupuestos)"
+            value={formData.empresa.responsable || ''}
+            onChange={(e) => handleChange('empresa', 'responsable', e.target.value)}
+          />
+          <Input
+            label="Web"
+            value={formData.empresa.web || ''}
+            onChange={(e) => handleChange('empresa', 'web', e.target.value)}
+          />
+          <Input
+            label="Instagram"
+            value={formData.empresa.instagram || ''}
+            onChange={(e) => handleChange('empresa', 'instagram', e.target.value)}
           />
           <Input
             label="Teléfono"
             value={formData.empresa.telefono}
             onChange={(e) => handleChange('empresa', 'telefono', e.target.value)}
-            placeholder="Ej: +52 555 123 4567"
+            placeholder="Ej: 351 612-3456"
           />
           <Input
             label="Correo Electrónico"
@@ -121,75 +131,83 @@ const Configuracion = () => {
             label="Dirección"
             value={formData.empresa.direccion}
             onChange={(e) => handleChange('empresa', 'direccion', e.target.value)}
-            placeholder="Ej: Av. Principal #123"
+            placeholder="Vacía: no se muestra"
+            helperText="AquaTech trabaja a domicilio: si queda vacía, no sale en el PDF."
           />
         </div>
       </Card>
 
-      {/* Precios y Tarifas */}
-      <Card title="Precios y Tarifas" subtitle="Configuración de costos base" icon={CurrencyIcon}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Condición fiscal */}
+      <Card title="Condición fiscal" subtitle="La define el contador. Sin porcentaje de IVA, el presupuesto no suma IVA." icon={BuildingIcon}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Condición</span>
+            <select
+              value={formData.fiscal?.condicion || ''}
+              onChange={(e) => handleChange('fiscal', 'condicion', e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+            >
+              <option value="">Sin definir</option>
+              <option value="monotributo">Monotributo</option>
+              <option value="responsable_inscripto">Responsable inscripto</option>
+              <option value="exento">Exento</option>
+            </select>
+          </label>
           <Input
-            label="Mano de Obra (por m²)"
+            label="IVA a discriminar (%)"
             type="number"
-            value={formData.precios.manoDeObra}
-            onChange={(e) => handleChange('precios', 'manoDeObra', Number(e.target.value))}
-            helperText="Costo base de mano de obra por metro cuadrado"
-          />
-          <Input
-            label="Margen de Ganancia (%)"
-            type="number"
-            value={formData.precios.margen}
-            onChange={(e) => handleChange('precios', 'margen', Number(e.target.value))}
-            helperText="Porcentaje de ganancia sobre el costo"
-          />
-          <Input
-            label="IVA (%)"
-            type="number"
-            value={formData.precios.iva}
-            onChange={(e) => handleChange('precios', 'iva', Number(e.target.value))}
-            helperText="Impuesto al valor agregado"
+            inputMode="decimal"
+            min="0"
+            value={formData.fiscal?.ivaPorcentaje ?? ''}
+            onChange={(e) => handleChange('fiscal', 'ivaPorcentaje', e.target.value === '' ? null : Number(e.target.value))}
+            placeholder="Vacío: no se suma"
           />
         </div>
-        
-        {/* Preview de cálculo */}
-        <div className="mt-6 p-4 bg-slate-50 dark:bg-slate-700/50 rounded-xl">
-          <h4 className="font-medium text-slate-900 dark:text-white mb-2">Vista Previa de Cálculo</h4>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Para un trabajo de 100m² con costo de materiales de $5,000:
-          </p>
-          <div className="mt-3 space-y-1 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-600 dark:text-slate-300">Materiales:</span>
-              <span className="font-medium text-slate-900 dark:text-white">$5,000</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600 dark:text-slate-300">Mano de Obra (100m² x ${formData.precios.manoDeObra}):</span>
-              <span className="font-medium text-slate-900 dark:text-white">${(100 * formData.precios.manoDeObra).toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600 dark:text-slate-300">Subtotal:</span>
-              <span className="font-medium text-slate-900 dark:text-white">${(5000 + 100 * formData.precios.manoDeObra).toLocaleString()}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600 dark:text-slate-300">Margen ({formData.precios.margen}%):</span>
-              <span className="font-medium text-slate-900 dark:text-white">
-                ${Math.round((5000 + 100 * formData.precios.manoDeObra) * formData.precios.margen / 100).toLocaleString()}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600 dark:text-slate-300">IVA ({formData.precios.iva}%):</span>
-              <span className="font-medium text-slate-900 dark:text-white">
-                ${Math.round((5000 + 100 * formData.precios.manoDeObra) * (1 + formData.precios.margen/100) * formData.precios.iva / 100).toLocaleString()}
-              </span>
-            </div>
-            <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-600">
-              <span className="font-semibold text-slate-900 dark:text-white">Total:</span>
-              <span className="font-bold text-primary-600 dark:text-primary-400">
-                ${Math.round((5000 + 100 * formData.precios.manoDeObra) * (1 + formData.precios.margen/100) * (1 + formData.precios.iva/100)).toLocaleString()}
-              </span>
-            </div>
-          </div>
+      </Card>
+
+      {/* Precios de mano de obra por sistema */}
+      <Card
+        title="Precios de mano de obra"
+        subtitle="Pesos por m², para techos vírgenes. Vacío = sin precio: la app lo pide antes de calcular el total."
+        icon={CurrencyIcon}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {SISTEMAS.map((sistema) => (
+            <Input
+              key={sistema.id}
+              label={sistema.nombre}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              value={formData.precios?.sistemas?.[sistema.id] ?? ''}
+              onChange={(e) => setPrecio(sistema.id, e.target.value)}
+              placeholder="Sin precio"
+              helperText={`Garantía: ${textoGarantia(sistema.garantia)}`}
+            />
+          ))}
+        </div>
+        <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+          Los materiales no se calculan solos: se cargan aparte en cada presupuesto.
+        </p>
+      </Card>
+
+      {/* Respaldo */}
+      <Card title="Respaldo" subtitle="Los datos viven solo en este navegador: si se borran, se pierden." icon={SaveIcon}>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Descargá un respaldo cada tanto y guardalo en Drive o mandátelo por WhatsApp. Al importarlo, los proyectos
+          del archivo se suman a los que ya hay (si un proyecto está en los dos, queda el del archivo).
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button onClick={exportarRespaldo} icon={SaveIcon}>Descargar respaldo</Button>
+          <Button variant="secondary" onClick={() => archivoRespaldo.current?.click()}>Importar respaldo</Button>
+          <Button variant="secondary" onClick={exportarCSV}>Exportar planilla (CSV)</Button>
+          <input
+            ref={archivoRespaldo}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) importarRespaldo(f); e.target.value = ''; }}
+          />
         </div>
       </Card>
 
@@ -253,17 +271,16 @@ const Configuracion = () => {
             </svg>
           </div>
           <div>
-            <h3 className="font-semibold text-slate-900 dark:text-white">TechoScan Pro v1.0</h3>
+            <h3 className="font-semibold text-slate-900 dark:text-white">Medidor y presupuestos de AquaTech</h3>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Sistema de escaneo y presupuesto para impermeabilización de techos.
-              Demo para portafolio con datos almacenados en LocalStorage.
+              Los datos se guardan solo en este navegador. Exportá un respaldo cada tanto.
             </p>
             <div className="flex gap-4 mt-3 text-sm">
               <span className="text-slate-500 dark:text-slate-400">
                 React + Vite + Tailwind
               </span>
               <span className="text-slate-500 dark:text-slate-400">
-                Three.js + Leaflet
+                Leaflet
               </span>
             </div>
           </div>

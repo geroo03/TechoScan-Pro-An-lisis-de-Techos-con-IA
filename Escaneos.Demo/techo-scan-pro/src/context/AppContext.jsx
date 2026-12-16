@@ -67,15 +67,27 @@ export const AppProvider = ({ children }) => {
   };
 
   // CRUD Proyectos
+  // Si el navegador no puede guardar, se avisa y no se pierde lo que está en pantalla
   const agregarProyecto = (proyecto) => {
-    const nuevo = storage.addProyecto(proyecto);
-    setProyectos(prev => [nuevo, ...prev]);
-    showToast('Proyecto creado exitosamente', 'success');
-    return nuevo;
+    try {
+      const nuevo = storage.addProyecto(proyecto);
+      setProyectos(prev => [nuevo, ...prev]);
+      showToast('Proyecto guardado', 'success');
+      return nuevo;
+    } catch (error) {
+      showToast(error.message, 'error', 10000);
+      return null;
+    }
   };
 
   const actualizarProyecto = (id, datos) => {
-    const actualizado = storage.updateProyecto(id, datos);
+    let actualizado;
+    try {
+      actualizado = storage.updateProyecto(id, datos);
+    } catch (error) {
+      showToast(error.message, 'error', 10000);
+      return null;
+    }
     if (actualizado) {
       setProyectos(prev => prev.map(p => p.id === id ? actualizado : p));
       showToast('Proyecto actualizado', 'success');
@@ -86,7 +98,12 @@ export const AppProvider = ({ children }) => {
   };
 
   const eliminarProyecto = (id) => {
-    storage.deleteProyecto(id);
+    try {
+      storage.deleteProyecto(id);
+    } catch (error) {
+      showToast(error.message, 'error', 10000);
+      return;
+    }
     setProyectos(prev => prev.filter(p => p.id !== id));
     showToast('Proyecto eliminado', 'info');
   };
@@ -97,9 +114,13 @@ export const AppProvider = ({ children }) => {
 
   // Configuración
   const actualizarConfiguracion = (nuevaConfig) => {
-    storage.saveConfiguracion(nuevaConfig);
+    if (!storage.saveConfiguracion(nuevaConfig)) {
+      showToast(storage.MENSAJE_GUARDADO, 'error', 10000);
+      return false;
+    }
     setConfiguracion(nuevaConfig);
     showToast('Configuración guardada', 'success');
+    return true;
   };
 
   // Estadísticas
@@ -111,16 +132,41 @@ export const AppProvider = ({ children }) => {
   const exportarCSV = () => {
     const csv = storage.exportProyectosCSV();
     if (csv) {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      // BOM: para que Excel lea bien las tildes
+      const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `proyectos_techoscan_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `presupuestos_aquatech_${new Date().toISOString().split('T')[0]}.csv`;
       link.click();
       URL.revokeObjectURL(url);
       showToast('Archivo CSV exportado', 'success');
     } else {
       showToast('No hay proyectos para exportar', 'warning');
+    }
+  };
+
+  // Respaldo en JSON
+  const exportarRespaldo = () => {
+    const blob = new Blob([storage.armarRespaldo(storage.getProyectos(), configuracion)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `respaldo_aquatech_${new Date().toISOString().split('T')[0]}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Respaldo descargado', 'success');
+  };
+
+  const importarRespaldo = async (archivo) => {
+    try {
+      const { proyectos: lista, configuracion: config, cantidad } = storage.leerRespaldo(await archivo.text(), storage.getProyectos());
+      if (!storage.saveProyectos(lista)) throw new Error(storage.MENSAJE_GUARDADO);
+      setProyectos(lista);
+      if (config && storage.saveConfiguracion(config)) setConfiguracion(config);
+      showToast(`Respaldo importado: ${cantidad} ${cantidad === 1 ? 'proyecto' : 'proyectos'}`, 'success');
+    } catch (error) {
+      showToast(error.message, 'error', 10000);
     }
   };
 
@@ -145,6 +191,8 @@ export const AppProvider = ({ children }) => {
     actualizarConfiguracion,
     obtenerEstadisticas,
     exportarCSV,
+    exportarRespaldo,
+    importarRespaldo,
     showToast,
     removeToast
   };
